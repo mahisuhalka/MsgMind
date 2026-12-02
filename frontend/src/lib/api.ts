@@ -1,6 +1,12 @@
 import type { ActionCard, CardStatus, Channel, Message, Priority } from '@/types';
 
-export const API_BASE = 'http://127.0.0.1:8000';
+const isLocalHost =
+  typeof window !== 'undefined' &&
+  (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1');
+
+export const API_BASE =
+  import.meta.env.VITE_API_BASE ||
+  (isLocalHost ? 'http://127.0.0.1:8000' : 'https://https://swbp2330-5173.inc1.devtunnels.ms/.inc1.devtunnels.ms');
 
 export interface Counts {
   urgent: number;
@@ -9,6 +15,10 @@ export interface Counts {
   pending_actions: number;
   needs_review: number;
   completed: number;
+}
+
+export async function switchGmailAccount(): Promise<void> {
+  await request('/auth/switch-gmail', { method: 'POST' });
 }
 
 export interface DashboardState {
