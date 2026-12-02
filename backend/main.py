@@ -1,6 +1,7 @@
 import base64
 import json
 import os
+from fastapi import FastAPI
 import re
 import html
 from datetime import datetime, timezone
@@ -23,6 +24,7 @@ except ImportError:
     types = None
 
 app = FastAPI(title="MsgMind Backend")
+
 
 app.add_middleware(
     CORSMiddleware,
@@ -156,44 +158,94 @@ def sync_gmail(max_results: int = 15, days: int = 7):
 
     return {"status": "ok", "added": added_count, "total": len(MESSAGES), "days": days}
 
+import os
+from fastapi import FastAPI
+
+@app.post("/auth/switch-gmail")
+def switch_gmail_account():
+    # 1. Remove active user token so Google prompts for account selection
+    if os.path.exists("token.json"):
+        os.remove("token.json")
+
+    # 2. Clear previous account's in-memory messages & actions so the dashboard starts fresh
+    MESSAGES.clear()
+    SEEN_IDS.clear()
+    ACTIONS_BY_THREAD.clear()
+
+    # 3. Trigger fresh OAuth login + sync for the newly chosen account
+    result = sync_gmail()
+    return {"status": "switched", "sync": result}
+
+
 def fallback_extract(msg: UnifiedMessage) -> ExtractionResult:
     cleaned = clean_email_text(msg.text)
     lower = cleaned.lower()
+    sender_lower = msg.sender.lower()
     first_sentence = re.split(r"(?<=[.!?])\s+", cleaned)[0][:160]
+
+    # 1. Distinguish REGISTERED commitments from unrequested event/contest ads
+    registered_proof = [
+        "you are registered", "registration confirmed", "your submission",
+        "round 2", "shortlisted", "team id", "application received",
+        "thank you for registering", "submission deadline for your",
+    ]
+    is_registered = any(p in lower for p in registered_proof)
 
     promo_or_event_words = [
         "sale", "discount", "% off", "unsubscribe", "offer ends", "limited time deal",
         "dear students", "greetings from", "we are excited to announce",
-        "register now", "registrations open", "problem-solving challenge", "hackathon",
+        "register now", "registrations open", "apply today", "apply now",
+        "rewards worth", "win prizes", "creator challenge", "problem-solving challenge",
+        "hackathon", "webinar", "bootcamp", "participate now",
     ]
-    if any(w in lower for w in promo_or_event_words):
+    is_bulk_sender = any(tag in sender_lower for tag in ["noreply@", "no-reply@", "newsletter@", ".news", "marketing@"])
+
+    if not is_registered and (any(w in lower for w in promo_or_event_words) or is_bulk_sender):
         return ExtractionResult(
             category="general",
-            reason="Mass announcement or club/event promotion without a direct personal commitment.",
+            reason="Promotional event invite or newsletter without prior registration/commitment.",
             evidence_quote=first_sentence,
             has_action=False,
         )
 
-    conflict_words = ["maybe", "not sure", "check if", "tentative", "or maybe", "conflict"]
+    # 2. Filter social media notification stubs & casual low-stakes favors (likes/upvotes)
+    is_social_stub = (
+        "linkedin.com" in sender_lower
+        or "just messaged you" in lower
+        or "you have 1 new message" in lower
+    )
+    casual_favor_words = ["like my project", "like one of", "upvote", "vote for my", "support my post", "endorse"]
+    if is_social_stub or any(w in lower for w in casual_favor_words):
+        return ExtractionResult(
+            category="general",
+            reason="Social notification stub or casual peer favor — no formal obligation.",
+            evidence_quote=first_sentence,
+            has_action=False,
+        )
+
+    # 3. Real deadline & conflict detection (only flag needs_review when ACTUAL conflicting/uncertain timing exists)
+    conflict_words = ["maybe", "not sure", "check if", "tentative", "or maybe", "conflict", "rescheduled", "shifted"]
     has_conflict = any(w in lower for w in conflict_words)
 
-    urgent_words = ["today", "asap", "urgent", "deadline", "by 5", "by 6", "by 7", "interview", "due"]
-    important_words = ["meeting", "review", "submit", "confirm", "report", "tomorrow", "monday", "tuesday", "wednesday", "thursday", "friday"]
-
-    deadline_match = re.search(
+    all_dates = re.findall(
         r"\b(?:today|tomorrow|monday|tuesday|wednesday|thursday|friday|\d{1,2}(?::\d{2})?\s*(?:am|pm))\b",
         lower,
     )
-    deadline_str = deadline_match.group(0).upper() if deadline_match else ""
+    unique_dates = list(dict.fromkeys(all_dates))
+    deadline_str = unique_dates[0].upper() if unique_dates else ""
+    if len(unique_dates) >= 2:
+        has_conflict = True
 
-    has_action = any(w in lower for w in ["confirm", "submit", "review", "send", "prepare", "reply", "complete"])
+    urgent_words = ["today", "asap", "urgent", "deadline", "by 5", "by 6", "by 7", "interview", "due", "tonight"]
+    important_words = ["meeting", "review", "submit", "confirm", "report", "tomorrow", "monday", "tuesday", "wednesday", "thursday", "friday"]
+    has_action = any(w in lower for w in ["confirm", "submit", "review", "send", "prepare", "reply", "complete", "fix", "push"])
 
     if any(w in lower for w in urgent_words):
         category = "urgent"
-        reason = "Contains time-sensitive or direct deadline cues."
+        reason = "Direct time-sensitive deadline or commitment."
     elif any(w in lower for w in important_words) or has_action:
         category = "important"
-        reason = "Contains actionable task, meeting, or direct follow-up."
+        reason = "Actionable task, meeting, or direct follow-up."
     else:
         category = "general"
         reason = "Informational update without immediate action required."
@@ -205,9 +257,10 @@ def fallback_extract(msg: UnifiedMessage) -> ExtractionResult:
         has_action=has_action or bool(deadline_str),
         action_title=first_sentence[:80] if (has_action or deadline_str) else "",
         deadline=deadline_str,
-        needs_review=has_conflict or (has_action and not deadline_str),
-        review_reason="Ambiguous or conflicting timing detected." if has_conflict else ("Action detected without a clear deadline." if has_action and not deadline_str else ""),
+        needs_review=has_conflict,
+        review_reason="Conflicting or tentative timing detected in thread." if has_conflict else "",
     )
+
 
 def ai_extract(msg: UnifiedMessage) -> ExtractionResult:
     if not GEMINI_API_KEY or genai is None or types is None:
@@ -216,12 +269,14 @@ def ai_extract(msg: UnifiedMessage) -> ExtractionResult:
     try:
         client = genai.Client(api_key=GEMINI_API_KEY)
         prompt = (
-            "You are MsgMind, a smart message prioritizer. Analyze this message and return JSON.\n"
-            "Rules:\n"
-            "- category must be 'urgent', 'important', or 'general'.\n"
-            "- Do NOT mark promotional urgency (sales/discounts) as urgent; keep promos as 'general' with has_action=false.\n"
-            "- evidence_quote must be a short exact quote from the message.\n"
-            "- Set needs_review=true if the deadline is conflicting, vague, or uncertain.\n\n"
+            "You are MsgMind, a strict personal commitment and message prioritizer. Analyze this message and return JSON.\n"
+            "Strict Rules:\n"
+            "1. category must be 'urgent', 'important', or 'general'.\n"
+            "2. EVENT & PROMO FILTER: Unrequested event invites, hackathons, contests, newsletters, or ads (e.g. 'Apply Today!', 'Register Now', 'Rewards Worth...', noreply@unstop.news) MUST be 'general' with has_action=false — NEVER 'urgent' or 'important', unless the email proves the user ALREADY registered/submitted (e.g. 'You are registered', 'Round 2 submission').\n"
+            "3. SOCIAL & CASUAL FILTER: LinkedIn notification stubs ('Abhinav just messaged you — You have 1 new message') or casual peer favors ('please like my project') MUST be 'general' with has_action=false.\n"
+            "4. ACTION CARDS: Only set has_action=true when there is a real personal deliverable, meeting, interview, or direct obligation.\n"
+            "5. NEEDS REVIEW: Set needs_review=true ONLY when two different dates/times conflict or a deadline is explicitly uncertain/tentative — NEVER when there is simply no deadline.\n"
+            "6. evidence_quote must be a short exact quote from the message.\n\n"
             f"Sender: {msg.sender}\n"
             f"Text: {msg.text}"
         )
