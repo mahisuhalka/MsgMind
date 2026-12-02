@@ -202,10 +202,10 @@ export default function App() {
       channel: p.channel || 'Email',
       timestamp: Date.now(),
       text: p.text,
-      priority: p.priority || 'general',
-      reasoning: p.priority === 'urgent' || p.priority === 'important'
-        ? 'Imported message with explicit priority tag.'
-        : 'Imported message; no commitment detected.',
+      priority: (p.priority?.toLowerCase() as Priority) || 'general',
+      reasoning: p.priority?.toLowerCase() === 'urgent' || p.priority?.toLowerCase() === 'important'
+      ? 'Imported message with explicit priority tag.'
+      : 'Imported message; no commitment detected.',
     }));
     setMessages((prev) => [...prev, ...newMsgs]);
     showToast(`Imported ${newMsgs.length} message${newMsgs.length === 1 ? '' : 's'}.`);
@@ -229,6 +229,10 @@ export default function App() {
     <div className="min-h-screen bg-slate-50 text-slate-900">
       <Header
         onImport={() => setImportOpen(true)}
+        onSendWhatsApp={(msg) => {
+          addMessage(msg);
+          showToast(`WhatsApp message added (${msg.priority}).`);
+        }}
         onSimulate={(kind) =>
           kind === 'deadline' ? simulateDeadlineShift()
           : kind === 'conflict' ? simulateConflictingDate()
@@ -240,7 +244,7 @@ export default function App() {
       />
 
       <main className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 pb-16">
-        <StatsRow stats={serverCounts ?? localStats} loading={loading && !online} />
+        <StatsRow stats={localStats} loading={loading && !online} />
 
         <div className="mt-6 grid grid-cols-1 lg:grid-cols-5 gap-6 items-start">
           <section className="lg:col-span-3 min-w-0">
