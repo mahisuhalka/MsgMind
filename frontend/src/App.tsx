@@ -1,13 +1,21 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ActionCard, Message, Priority, StatCount } from '@/types';
 import { initialCards, initialMessages } from '@/data';
-import { completeAction, fetchDashboardState, syncGmail } from '@/lib/api';
+import { completeAction, fetchDashboardState, syncGmail, updateActionCard } from '@/lib/api';
 import { Header } from '@/components/Header';
 import { StatsRow } from '@/components/StatsRow';
 import { Inbox } from '@/components/Inbox';
+import { AuroraBackground, TabSwap, Toast } from '@/components/Motion';
+
 import { ActionPanel } from '@/components/ActionPanel';
-import { ThreadModal } from '@/components/ThreadModal';
 import { ImportJsonModal } from '@/components/ImportJsonModal';
+import { ThreadIntelligenceModal } from '@/components/ThreadIntelligenceModal';
+import {
+  DailyBriefingBanner,
+  MasterTimelinePanel,
+  PrivacyRedactorPanel,
+  TeamCommitmentsPanel,
+} from '@/components/WorkspaceExtras';
 
 const MIN = 60 * 1000;
 
@@ -17,6 +25,7 @@ export default function App() {
   const [viewingThread, setViewingThread] = useState<string | null>(null);
   const [importOpen, setImportOpen] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
+  const [activeTab, setActiveTab] = useState<'workspace' | 'timeline' | 'team' | 'privacy'>('workspace');
 
   const [online, setOnline] = useState(false);
   const [syncing, setSyncing] = useState(false);
@@ -73,57 +82,7 @@ export default function App() {
   }
 
   function addMessage(msg: Omit<Message, 'id' | 'timestamp'>, tsOffsetMin = 0): Message {
-    const full: Message = { ...msg, id: `m-${Date.now()}-${Math.random()}`, timestamp: Date.now() - tsOffsetMin * MIN };
-    setMessages((prev) => [...prev, full]);
-    return full;
-  }
-
-  function addHistory(cardId: string, entry: string) {
-    setCards((prev) =>
-      prev.map((c) =>
-        c.id === cardId
-          ? { ...c, history: [...c.history, { timestamp: Date.now(), entry }] }
-          : c,
-      ),
-    );
-  }
-
-  function simulateDeadlineShift() {
-    addMessage({
-      threadId: 'T1',
-      sender: 'Sarah (HR)',
-      channel: 'Email',
-      text: 'Update: You can confirm by 7 PM instead — the panel ran long, so we pushed the cutoff back.',
-      priority: 'urgent',
-      reasoning: 'Follow-up from same thread shifts an active deadline later today.',
-    });
-    setCards((prev) =>
-      prev.map((c) =>
-        c.threadId === 'T1' && c.status !== 'completed'
-          ? { ...c, deadline: 'Today, 7:00 PM' }
-          : c,
-      ),
-    );
-    const card = cards.find((c) => c.threadId === 'T1' && c.status !== 'completed');
-    if (card) {
-      addHistory(card.id, 'Deadline updated from 5:00 PM to 7:00 PM');
-    }
-    showToast('Deadline shift applied: T1 card updated to 7 PM, no duplicate created.');
-  }
-
-  function simulateConflictingDate() {
-    addMessage({
-      threadId: 'T6',
-      sender: 'Priya (Product)',
-      channel: 'Slack',
-      text: "Submit project report by Monday — actually wait, let's check if Wednesday works better for the stakeholders.",
-      priority: 'important',
-      reasoning: 'Conflicting dates in one message; ambiguous deadline needs human review.',
-    });
-    setCards((prev) => [
-      ...prev,
-      {
-        id: `a-${Date.now()}`,
+    const full: Message = { ...msg, id: `m-${Date.now()}-${Math.random()}`, timestamp: Date.now() - tsOffsetMin * MIN }; setMessages((prev) => [...prev, full]); return full; }  function addHistory(cardId: string, entry: string) { setCards((prev) => prev.map((c) => c.id === cardId ? { ...c, history: [...c.history, { timestamp: Date.now(), entry }] } : c, ), ); }  function simulateDeadlineShift() { addMessage({ threadId: 'T1', sender: 'Sarah (HR)', channel: 'Email', text: 'Update: You can confirm by 7 PM instead — the panel ran long, so we pushed the cutoff back.', priority: 'urgent', reasoning: 'Follow-up from same thread shifts an active deadline later today.', }); setCards((prev) => prev.map((c) => c.threadId === 'T1' && c.status !== 'completed' ? { ...c, deadline: 'Today, 7:00 PM' } : c, ), ); const card = cards.find((c) => c.threadId === 'T1' && c.status !== 'completed'); if (card) { addHistory(card.id, 'Deadline updated from 5:00 PM to 7:00 PM'); } showToast('Deadline shift applied: T1 card updated to 7 PM, no duplicate created.'); }  function simulateConflictingDate() { addMessage({ threadId: 'T6', sender: 'Priya (Product)', channel: 'Slack', text: "Submit project report by Monday — actually wait, let's check if Wednesday works better for the stakeholders.", priority: 'important', reasoning: 'Conflicting dates in one message; ambiguous deadline needs human review.', }); setCards((prev) => [ ...prev, { id: `a-${Date.now()}`,
         threadId: 'T6',
         title: 'Submit project report',
         priority: 'important',
@@ -177,14 +136,43 @@ export default function App() {
     addHistory(cardId, 'Reopened');
   }
 
-  function saveCardEdit(cardId: string, title: string, deadline: string) {
+  async function saveCardEdit(cardId: string, title: string, deadline: string) {
+    if (online) {
+      try {
+        await updateActionCard(cardId, {
+          title,
+          deadline,
+          correction_note: `Edited manually — deadline set to ${deadline}`,
+        });
+        await refreshState();
+        showToast('Action card updated.');
+        return;
+      } catch {
+        // fallback to local update
+      }
+    }
     setCards((prev) =>
       prev.map((c) => (c.id === cardId ? { ...c, title, deadline } : c)),
     );
     addHistory(cardId, `Edited manually — deadline set to ${deadline}`);
   }
 
-  function setReviewDecision(cardId: string, priority: Priority, deadline: string) {
+  async function setReviewDecision(cardId: string, priority: Priority, deadline: string) {
+    if (online) {
+      try {
+        await updateActionCard(cardId, {
+          priority,
+          deadline,
+          status: 'pending',
+          correction_note: `Reviewed: deadline confirmed as ${deadline}`,
+        });
+        await refreshState();
+        showToast('Card resolved and moved to Pending Actions.');
+        return;
+      } catch {
+        // fallback to local update
+      }
+    }
     setCards((prev) =>
       prev.map((c) =>
         c.id === cardId ? { ...c, priority, deadline, status: 'pending' as const } : c,
@@ -203,9 +191,10 @@ export default function App() {
       timestamp: Date.now(),
       text: p.text,
       priority: (p.priority?.toLowerCase() as Priority) || 'general',
-      reasoning: p.priority?.toLowerCase() === 'urgent' || p.priority?.toLowerCase() === 'important'
-      ? 'Imported message with explicit priority tag.'
-      : 'Imported message; no commitment detected.',
+      reasoning:
+        p.priority?.toLowerCase() === 'urgent' || p.priority?.toLowerCase() === 'important'
+          ? 'Imported message with explicit priority tag.'
+          : 'Imported message; no commitment detected.',
     }));
     setMessages((prev) => [...prev, ...newMsgs]);
     showToast(`Imported ${newMsgs.length} message${newMsgs.length === 1 ? '' : 's'}.`);
@@ -223,64 +212,107 @@ export default function App() {
       { key: 'pending', label: 'Pending Actions', value: activeCards.filter((c) => c.status === 'pending').length },
       { key: 'review', label: 'Needs Review', value: activeCards.filter((c) => c.status === 'needs-review').length },
     ];
+
+    const urgencyRatio = useMemo(() => {
+  if (messages.length === 0) return 0;
+  return messages.filter((m) => m.priority === 'urgent').length / messages.length;
+}, [messages]);
   }, [messages, activeCards]);
 
+  const viewingSender = useMemo(
+    () => messages.find((m) => m.threadId === viewingThread)?.sender,
+    [messages, viewingThread],
+  );
+
+  const urgencyRatio = useMemo(() => {
+  if (messages.length === 0) return 0;
+  return messages.filter((m) => m.priority === 'urgent').length / messages.length;
+}, [messages]);
+
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-900">
-      <Header
-        onImport={() => setImportOpen(true)}
-        onSendWhatsApp={(msg) => {
-          addMessage(msg);
-          showToast(`WhatsApp message added (${msg.priority}).`);
-        }}
-        onSimulate={(kind) =>
-          kind === 'deadline' ? simulateDeadlineShift()
-          : kind === 'conflict' ? simulateConflictingDate()
-          : simulatePromoNoise()
-        }
-        onSyncGmail={handleSyncGmail}
-        syncing={syncing}
-        online={online}
-      />
+  <div className="relative min-h-screen text-slate-900">
+    <AuroraBackground urgency={urgencyRatio} />
 
-      <main className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 pb-16">
-        <StatsRow stats={localStats} loading={loading && !online} />
+    <Header
+      onImport={() => setImportOpen(true)}
+      onSendWhatsApp={(msg) => {
+        addMessage(msg);
+        showToast(`WhatsApp message added (${msg.priority}).`);
+      }}
+      onSimulate={(kind) =>
+        kind === 'deadline' ? simulateDeadlineShift()
+        : kind === 'conflict' ? simulateConflictingDate()
+        : simulatePromoNoise()
+      }
+      onSyncGmail={handleSyncGmail}
+      syncing={syncing}
+      online={online}
+    />
 
-        <div className="mt-6 grid grid-cols-1 lg:grid-cols-5 gap-6 items-start">
-          <section className="lg:col-span-3 min-w-0">
-            <Inbox messages={messages} cards={cards} />
-          </section>
-          <section className="lg:col-span-2 min-w-0">
-            <ActionPanel
-              activeCards={activeCards}
-              completedCards={completedCards}
-              onComplete={handleComplete}
-              onReopen={reopenCard}
-              onEdit={saveCardEdit}
-              onResolve={setReviewDecision}
-              onViewThread={setViewingThread}
-            />
-          </section>
-        </div>
-      </main>
+    <main className="relative z-10 mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 pb-16">
+      <div className="mt-5 flex flex-wrap gap-2 border-b border-slate-200 pb-3">
+        {[
+          { id: 'workspace', label: 'Inbox & Actions' },
+          { id: 'timeline', label: 'Master Timeline' },
+          { id: 'team', label: 'Team & Commitments' },
+          { id: 'privacy', label: 'Privacy Redactor' },
+        ].map((tab) => (
+          <button
+            key={tab.id}
+            onClick={() => setActiveTab(tab.id as typeof activeTab)}
+            className={`rounded-lg px-3.5 py-1.5 text-sm font-medium transition ${
+              activeTab === tab.id
+                ? 'bg-indigo-600 text-white shadow-sm'
+                : 'bg-white text-slate-700 border border-slate-200 hover:bg-slate-100'
+            }`}
+          >
+            {tab.label}
+          </button>
+        ))}
+      </div>
 
-      {viewingThread && (
-        <ThreadModal
-          threadId={viewingThread}
-          messages={messages.filter((m) => m.threadId === viewingThread)}
-          onClose={() => setViewingThread(null)}
-        />
-      )}
+      <TabSwap id={activeTab}>
+        {activeTab === 'workspace' && (
+          <>
+            <DailyBriefingBanner online={online} messages={messages} cards={cards} />
+            <StatsRow stats={localStats} loading={loading && !online} />
 
-      {importOpen && (
-        <ImportJsonModal onClose={() => setImportOpen(false)} onImport={importMessages} />
-      )}
+            <div className="mt-6 grid grid-cols-1 lg:grid-cols-5 gap-6 items-start">
+              <section className="lg:col-span-3 min-w-0">
+                <Inbox messages={messages} cards={cards} />
+              </section>
+              <section className="lg:col-span-2 min-w-0">
+                <ActionPanel
+                  activeCards={activeCards}
+                  completedCards={completedCards}
+                  onComplete={handleComplete}
+                  onReopen={reopenCard}
+                  onEdit={saveCardEdit}
+                  onResolve={setReviewDecision}
+                  onViewThread={setViewingThread}
+                />
+              </section>
+            </div>
+          </>
+        )}
 
-      {toast && (
-        <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 rounded-lg bg-slate-900 text-white text-sm px-4 py-2.5 shadow-lg animate-[fadeUp_0.2s_ease-out]">
-          {toast}
-        </div>
-      )}
+        {activeTab === 'timeline' && <MasterTimelinePanel online={online} cards={cards} />}
+        {activeTab === 'team' && <TeamCommitmentsPanel online={online} cards={cards} />}
+        {activeTab === 'privacy' && <PrivacyRedactorPanel online={online} />}
+      </TabSwap>
+    </main>
+
+    <ThreadIntelligenceModal
+      threadId={viewingThread}
+      sender={viewingSender}
+      onClose={() => setViewingThread(null)}
+    />
+
+    {importOpen && (
+      <ImportJsonModal onClose={() => setImportOpen(false)} onImport={importMessages} />
+    )}
+
+      <Toast text={toast} />
     </div>
   );
 }

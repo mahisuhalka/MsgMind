@@ -6,8 +6,8 @@ const isLocalHost =
 
 export const API_BASE =
   import.meta.env.VITE_API_BASE ||
-  (isLocalHost ? 'http://127.0.0.1:8000' : 'https://https://swbp2330-5173.inc1.devtunnels.ms/.inc1.devtunnels.ms');
-
+  (isLocalHost ? 'http://127.0.0.1:8000' : 'https://swbp2330-8000.inc1.devtunnels.ms');
+  
 export interface Counts {
   urgent: number;
   important: number;
@@ -102,9 +102,14 @@ function mapAction(raw: RawRecord): ActionCard {
 }
 
 async function request(path: string, init?: RequestInit): Promise<Response> {
-  const res = await fetch(`${API_BASE}${path}`, init);
+  const headers = init?.body ? { 'Content-Type': 'application/json', ...(init.headers ?? {}) } : init?.headers;
+  const res = await fetch(`${API_BASE}${path}`, { ...init, headers });
   if (!res.ok) throw new Error(`${res.status} ${res.statusText}`);
   return res;
+}
+
+async function requestJson(path: string, init?: RequestInit) {
+  return (await request(path, init)).json();
 }
 
 export async function fetchDashboardState(): Promise<DashboardState> {
@@ -138,4 +143,72 @@ export async function syncGmail(): Promise<void> {
 
 export async function completeAction(actionId: string): Promise<void> {
   await request(`/actions/${encodeURIComponent(actionId)}/complete`, { method: 'POST' });
+}
+
+export async function fetchDailyBriefing() {
+  return requestJson('/features/daily-briefing');
+}
+
+export async function summarizeThread(thread_id: string) {
+  return requestJson('/features/summarize', {
+    method: 'POST',
+    body: JSON.stringify({ thread_id }),
+  });
+}
+
+export async function extractEventTimeline(thread_id: string) {
+  return requestJson('/features/extract-event', {
+    method: 'POST',
+    body: JSON.stringify({ thread_id }),
+  });
+}
+
+export async function askThreadQuestion(thread_id: string, question: string) {
+  return requestJson('/features/ask-thread', {
+    method: 'POST',
+    body: JSON.stringify({ thread_id, question }),
+  });
+}
+
+export async function fetchConsolidatedTimeline() {
+  return requestJson('/features/timeline');
+}
+
+export async function fetchDraftReplies(action_id: string, user_choice = 'concise and polite') {
+  return requestJson('/features/draft-reply', {
+    method: 'POST',
+    body: JSON.stringify({ action_id, user_choice }),
+  });
+}
+
+export async function fetchCommitments() {
+  return requestJson('/features/commitments');
+}
+
+export async function fetchTeamBoard() {
+  return requestJson('/features/team-board');
+}
+
+export async function redactText(text: string) {
+  return requestJson('/features/redact', {
+    method: 'POST',
+    body: JSON.stringify({ text }),
+  });
+}
+
+export async function updateActionCard(
+  action_id: string,
+  payload: { title?: string; deadline?: string; priority?: string; status?: string; correction_note?: string }
+) {
+  return requestJson(`/actions/${action_id}`, {
+    method: 'PATCH',
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function planSmartReminder(thread_id: string) {
+  return requestJson('/features/reminder-plan', {
+    method: 'POST',
+    body: JSON.stringify({ thread_id }),
+  });
 }
