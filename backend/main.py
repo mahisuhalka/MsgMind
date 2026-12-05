@@ -448,3 +448,150 @@ async def receive_whatsapp_webhook(request: Request):
                     added_count += 1
 
     return {"status": "received", "added": added_count}
+
+from features import (
+    ask_thread,
+    build_team_board,
+    consolidate_deadlines,
+    detect_conflicts_and_risks,
+    detect_thread_change,
+    draft_responses,
+    extract_event_timeline,
+    generate_daily_briefing,
+    plan_smart_reminder,
+    redact_sensitive_text,
+    summarize_thread,
+    track_commitments,
+)
+
+
+class ThreadIdRequest(BaseModel):
+    thread_id: str
+
+
+class AskThreadRequest(BaseModel):
+    thread_id: str
+    question: str
+
+
+class DraftReplyRequest(BaseModel):
+    action_id: str
+    user_choice: str = "concise and polite"
+
+
+class ActionCorrectionRequest(BaseModel):
+    title: Optional[str] = None
+    deadline: Optional[str] = None
+    priority: Optional[str] = None
+    status: Optional[str] = None
+    correction_note: str = "Updated by user"
+
+
+class RedactRequest(BaseModel):
+    text: str
+
+
+def _thread_transcript(thread_id: str) -> str:
+    thread_msgs = [m for m in MESSAGES if m.thread_id == thread_id]
+    if not thread_msgs:
+        raise HTTPException(status_code=404, detail="Thread not found")
+    return "\n".join(f"[{m.id}] ({m.source}) {m.sender} at {m.timestamp}: {m.text}" for m in thread_msgs)
+
+
+def _all_messages_blob() -> str:
+    return "\n".join(f"[{m.id}] ({m.source}) {m.sender}: {m.text}" for m in MESSAGES[-30:])
+
+
+def _all_actions_blob() -> str:
+    return "\n".join(
+        f"[{a.id}] {a.title} | deadline={a.deadline} | status={a.status} | priority={a.priority}"
+        for a in ACTIONS_BY_THREAD.values()
+    )
+
+
+@app.post("/features/summarize")
+def api_summarize(req: ThreadIdRequest):
+    return summarize_thread(_thread_transcript(req.thread_id))
+
+
+@app.post("/features/extract-event")
+def api_extract_event(req: ThreadIdRequest):
+    return extract_event_timeline(_thread_transcript(req.thread_id))
+
+
+@app.get("/features/timeline")
+def api_consolidate_deadlines():
+    return consolidate_deadlines(_all_messages_blob())
+
+
+@app.post("/features/check-thread-change")
+def api_check_thread_change(req: ThreadIdRequest):
+    action = ACTIONS_BY_THREAD.get(req.thread_id)
+    if not action:
+        raise HTTPException(status_code=404, detail="No action card for this thread")
+    return detect_thread_change(action.model_dump_json(), _thread_transcript(req.thread_id))
+
+
+@app.get("/features/conflicts")
+def api_conflicts():
+    return detect_conflicts_and_risks(_all_actions_blob(), _all_messages_blob())
+
+
+@app.post("/features/ask-thread")
+def api_ask_thread(req: AskThreadRequest):
+    return ask_thread(req.question, _thread_transcript(req.thread_id))
+
+
+@app.get("/features/daily-briefing")
+def api_daily_briefing():
+    return generate_daily_briefing(_all_actions_blob(), _all_messages_blob())
+
+
+@app.post("/features/reminder-plan")
+def api_reminder_plan(req: ThreadIdRequest):
+    action = ACTIONS_BY_THREAD.get(req.thread_id)
+    if not action:
+        raise HTTPException(status_code=404, detail="Action not found")
+    return plan_smart_reminder(action.model_dump_json())
+
+
+@app.post("/features/draft-reply")
+def api_draft_reply(req: DraftReplyRequest):
+    action = next((a for a in ACTIONS_BY_THREAD.values() if a.id == req.action_id), None)
+    if not action:
+        raise HTTPException(status_code=404, detail="Action not found")
+    transcript = _thread_transcript(action.thread_id)
+    return draft_responses(action.title, action.deadline or "", req.user_choice, transcript)
+
+
+@app.get("/features/commitments")
+def api_commitments():
+    return track_commitments(_all_messages_blob())
+
+
+@app.get("/features/team-board")
+def api_team_board():
+    return build_team_board(_all_messages_blob())
+
+
+@app.post("/features/redact")
+def api_redact(req: RedactRequest):
+    return redact_sensitive_text(req.text)
+
+
+@app.patch("/actions/{action_id}")
+def edit_action(action_id: str, req: ActionCorrectionRequest):
+    for action in ACTIONS_BY_THREAD.values():
+        if action.id == action_id:
+            now_label = datetime.now(timezone.utc).strftime("%H:%M UTC")
+            if req.title is not None:
+                action.title = req.title
+            if req.deadline is not None:
+                action.deadline = req.deadline
+            if req.priority is not None:
+                action.priority = req.priority
+            if req.status is not None:
+                action.status = req.status
+            action.history.append(f"[{now_label}] User correction: {req.correction_note}")
+            return action
+    raise HTTPException(status_code=404, detail="Action not found")
