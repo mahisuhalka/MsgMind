@@ -47,52 +47,33 @@ export function ImportJsonModal({ onClose, onImport }: Props) {
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-      <div className="absolute inset-0 bg-slate-900/40" onClick={onClose} />
-      <div className="relative w-full max-w-lg rounded-2xl bg-white shadow-xl border border-slate-200 animate-[fadeUp_0.2s_ease-out]">
-        <div className="flex items-center justify-between px-5 py-4 border-b border-slate-100">
-          <h3 className="text-sm font-semibold text-slate-900">Import messages from JSON</h3>
-          <button onClick={onClose} className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-600 transition-colors">
-            <X className="w-4 h-4" />
-          </button>
+      <div className="absolute inset-0 bg-night/50" onClick={onClose} />
+      <div role="dialog" aria-modal="true" aria-label="Import messages" className="surface relative w-full max-w-lg p-5 shadow-2xl">
+        <div className="flex items-center justify-between">
+          <h2 className="text-lg font-bold">Import messages</h2>
+          <button onClick={onClose} aria-label="Close" className="btn btn-quiet px-2"><X className="h-4 w-4" /></button>
         </div>
-        <div className="p-5">
-          <textarea
-            value={text}
-            onChange={(e) => {
-              setText(e.target.value);
-              setError(null);
-            }}
-            rows={10}
-            placeholder={example}
-            className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-3 text-xs font-mono text-slate-800 leading-relaxed focus:outline-none focus:ring-2 focus:ring-slate-300 resize-y"
-          />
-          {error && <p className="mt-2 text-xs text-red-600">{error}</p>}
-          <div className="mt-4 flex items-center justify-between gap-2">
-            <button
-              onClick={() => {
-                setText(example);
-                setError(null);
-              }}
-              className="text-xs font-medium text-slate-500 hover:text-slate-700 transition-colors"
-            >
-              Fill with example
+        <p className="text-sm text-ink-muted">Paste JSON. Each message needs a “text” field.</p>
+        <textarea
+          value={text}
+          onChange={(e) => {
+            setText(e.target.value);
+            setError(null);
+          }}
+          rows={11}
+          placeholder={example}
+          aria-label="Messages as JSON"
+          className="field mt-3 resize-y bg-canvas font-mono text-xs leading-relaxed"
+        />
+        {error && <p className="mt-2 text-sm text-urgent">{error}</p>}
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
+          <button onClick={() => { setText(example); setError(null); }} className="btn btn-sm btn-quiet">Use example</button>
+          <div className="flex gap-2">
+            <button onClick={onClose} className="btn btn-secondary">Cancel</button>
+            <button onClick={handleImport} disabled={!text.trim()} className="btn btn-primary">
+              <Upload className="h-4 w-4" />
+              Import messages
             </button>
-            <div className="flex gap-2">
-              <button
-                onClick={onClose}
-                className="rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-xs font-medium text-slate-600 hover:bg-slate-50 transition-colors"
-              >
-                Cancel
-              </button>
-              <button
-                onClick={handleImport}
-                disabled={!text.trim()}
-                className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-3.5 py-2 text-xs font-medium text-white hover:bg-slate-700 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
-              >
-                <Upload className="w-3.5 h-3.5" />
-                Import
-              </button>
-            </div>
           </div>
         </div>
       </div>

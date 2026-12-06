@@ -1,10 +1,16 @@
 import { useState } from 'react';
-import { BrainCircuit, CheckCheck, ChevronDown, MessageCircle, RefreshCw, Send, Upload, WifiOff, X } from 'lucide-react';
-import type { Message, Priority } from '@/types';
+import { ChevronDown, FlaskConical, MessageCircle, RefreshCw, Search, Upload } from 'lucide-react';
+import type { Message } from '@/types';
+import { Logo } from '@/components/Sidebar';
+import { WhatsAppPopover, type ChatEntry } from '@/components/WhatsAppPopover';
 
 export type SimulationKind = 'deadline' | 'conflict' | 'promo';
 
 interface Props {
+  title: string;
+  subtitle: string;
+  search?: string;
+  onSearch?: (v: string) => void;
   onImport: () => void;
   onSimulate: (kind: SimulationKind) => void;
   onSyncGmail: () => void;
@@ -13,244 +19,64 @@ interface Props {
   online: boolean;
 }
 
-const simulations: { label: string; run: SimulationKind }[] = [
-  { label: 'Simulate Deadline Shift (5 PM → 7 PM)', run: 'deadline' },
-  { label: 'Simulate Conflicting Date', run: 'conflict' },
-  { label: 'Simulate Urgent Promo Noise', run: 'promo' },
+const simulations: { label: string; hint: string; run: SimulationKind }[] = [
+  { label: 'Deadline shifts', hint: 'Moves 5 PM to 7 PM on the same card', run: 'deadline' },
+  { label: 'Conflicting dates', hint: 'Sends an unclear deadline to review', run: 'conflict' },
+  { label: 'Fake-urgent promo', hint: 'Filtered out as noise', run: 'promo' },
 ];
 
-const sampleContacts = ['Project Partner', 'College Group', 'HR / Recruiter'];
-
-function detectPriority(text: string): { priority: Priority; reasoning: string } {
-  const lower = text.toLowerCase();
-  if (/(urgent|asap|today|tonight|deadline|immediately|by \d+\s*(am|pm))/i.test(lower)) {
-    return {
-      priority: 'urgent',
-      reasoning: 'Time-sensitive commitment or urgency detected in WhatsApp message.',
-    };
-  }
-  if (/(submit|send|review|confirm|meeting|interview|call|share|push|report)/i.test(lower)) {
-    return {
-      priority: 'important',
-      reasoning: 'Actionable request detected in WhatsApp message.',
-    };
-  }
-  return {
-    priority: 'general',
-    reasoning: 'General WhatsApp update with no immediate commitment.',
-  };
-}
-
-export function Header({ onImport, onSimulate, onSyncGmail, onSendWhatsApp, syncing, online }: Props) {
-  const [open, setOpen] = useState(false);
-  const [waOpen, setWaOpen] = useState(false);
-  const [sender, setSender] = useState(sampleContacts[0]);
-  const [waText, setWaText] = useState('');
-  const [chatLog, setChatLog] = useState<{ sender: string; text: string; priority: Priority; time: string }[]>([]);
-
-  function handleWaSend(e: React.FormEvent) {
-    e.preventDefault();
-    const clean = waText.trim();
-    if (!clean) return;
-
-    const { priority, reasoning } = detectPriority(clean);
-    const time = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-    setChatLog((prev) => [...prev, { sender, text: clean, priority, time }]);
-
-    onSendWhatsApp?.({
-      threadId: `WA-${sender.replace(/\W+/g, '').toUpperCase()}`,
-      sender,
-      channel: 'WhatsApp',
-      text: clean,
-      priority,
-      reasoning,
-    });
-
-    setWaText('');
-  }
+export function Header(props: Props) {
+  const [menu, setMenu] = useState<'none' | 'wa' | 'demo'>('none');
+  const [chatLog, setChatLog] = useState<ChatEntry[]>([]);
+  const toggle = (m: 'wa' | 'demo') => setMenu((cur) => (cur === m ? 'none' : m));
 
   return (
-    <header className="sticky top-0 z-40 bg-white/90 backdrop-blur border-b border-stone-200">
-      <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
-        <div className="flex items-center gap-2.5 shrink-0">
-          <div className="w-9 h-9 rounded-xl bg-[#064E3B] text-white flex items-center justify-center">
-            <BrainCircuit className="w-5 h-5" />
-          </div>
-          <div className="leading-tight">
-            <div className="font-semibold tracking-tight text-zinc-900">MsgMind</div>
-            <div className="text-[11px] text-stone-500 -mt-0.5">Smart Message Prioritizer</div>
+    <header className="relative z-20 border-b border-line bg-white lg:sticky lg:top-0">
+      <div className="mx-auto flex max-w-[1320px] flex-wrap items-center gap-x-4 gap-y-3 px-4 py-3.5 sm:px-6 lg:px-8">
+        <div className="flex min-w-0 items-center gap-3">
+          <span className="lg:hidden"><Logo /></span>
+          <div className="min-w-0">
+            <h1 className="truncate text-xl font-bold leading-tight sm:text-2xl">{props.title}</h1>
+            <p className="truncate text-xs text-ink-muted sm:text-sm">{props.subtitle}</p>
           </div>
         </div>
 
-        <div className="flex items-center gap-2">
-          {!online && (
-            <span
-              className="hidden sm:inline-flex items-center gap-1.5 rounded-full border border-amber-200 bg-amber-50 px-2.5 py-1 text-[11px] font-medium text-amber-700"
-              title="Could not reach the backend at 127.0.0.1:8000 — showing sample data"
-            >
-              <WifiOff className="w-3 h-3" />
-              Offline / Demo Mode
-            </span>
+        <div className="ml-auto flex w-full flex-wrap items-center gap-2 sm:w-auto">
+          {props.onSearch && (
+            <label className="relative order-last w-full sm:order-none sm:w-52">
+              <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-ink-muted" />
+              <input
+                type="search"
+                value={props.search}
+                onChange={(e) => props.onSearch?.(e.target.value)}
+                placeholder="Search messages"
+                aria-label="Search messages"
+                className="field pl-9"
+              />
+            </label>
           )}
 
-          <button
-            onClick={onSyncGmail}
-            disabled={syncing}
-            className="flex items-center gap-1.5 rounded-lg bg-zinc-900 px-3.5 py-2 text-sm font-medium text-white hover:bg-zinc-800 transition-colors disabled:opacity-60 disabled:cursor-wait"
-          >
-            <RefreshCw className={`w-4 h-4 ${syncing ? 'animate-spin' : ''}`} />
-            {syncing ? 'Syncing…' : 'Sync Gmail'}
-          </button>
-
-          <div className="relative">
-            <button
-              onClick={() => {
-                setWaOpen((w) => !w);
-                setOpen(false);
-              }}
-              className="flex items-center gap-1.5 rounded-lg bg-[#008069] px-3 py-2 text-sm font-medium text-white hover:bg-[#006d59] transition-colors shadow-xs"
-            >
-              <MessageCircle className="w-4 h-4 fill-white/20" />
-              <span className="hidden sm:inline">WhatsApp</span>
+          <div className="sm:relative">
+            <button onClick={() => toggle('demo')} aria-expanded={menu === 'demo'} aria-label="Demo scenarios" className="btn btn-secondary">
+              <FlaskConical className="h-4 w-4" />
+              <span className="hidden md:inline">Demo</span>
+              <ChevronDown className="h-3.5 w-3.5" />
             </button>
-
-            {waOpen && (
+            {menu === 'demo' && (
               <>
-                <div className="fixed inset-0 z-10" onClick={() => setWaOpen(false)} />
-                <div className="absolute right-0 mt-2 w-80 sm:w-96 z-20 rounded-2xl border border-stone-200 bg-[#EFEAE2] shadow-2xl overflow-hidden animate-[fadeUp_0.15s_ease-out]">
-                  <div className="bg-[#075E54] text-white px-3.5 py-2.5 flex items-center justify-between">
-                    <div className="flex items-center gap-2.5">
-                      <div className="w-8 h-8 rounded-full bg-[#128C7E] flex items-center justify-center text-xs font-bold">
-                        {sender.slice(0, 2).toUpperCase()}
-                      </div>
-                      <div className="leading-tight">
-                        <div className="text-xs font-semibold flex items-center gap-1.5">
-                          {sender}
-                          <span className="rounded bg-white/15 px-1.5 py-0.2 text-[9px] font-medium">WhatsApp</span>
-                        </div>
-                        <div className="text-[10px] text-emerald-200">online</div>
-                      </div>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => setWaOpen(false)}
-                      className="rounded-full p-1 text-emerald-100 hover:bg-white/10 hover:text-white"
-                    >
-                      <X className="w-4 h-4" />
-                    </button>
-                  </div>
-
-                  <div className="px-3 py-2 bg-[#F0F2F5] border-b border-stone-200/80 flex gap-1.5 overflow-x-auto">
-                    {sampleContacts.map((c) => (
-                      <button
-                        key={c}
-                        type="button"
-                        onClick={() => setSender(c)}
-                        className={`shrink-0 rounded-full px-2.5 py-1 text-[11px] font-medium transition-colors ${
-                          sender === c
-                            ? 'bg-[#008069] text-white shadow-xs'
-                            : 'bg-white text-stone-600 hover:bg-stone-100'
-                        }`}
-                      >
-                        {c}
-                      </button>
-                    ))}
-                  </div>
-
-                  <div
-                    className="h-52 overflow-y-auto p-3 space-y-2.5"
-                    style={{
-                      backgroundColor: '#EFEAE2',
-                      backgroundImage:
-                        'radial-gradient(#d4cdc3 0.75px, transparent 0.75px), radial-gradient(#d4cdc3 0.75px, #EFEAE2 0.75px)',
-                      backgroundSize: '20px 20px',
-                      backgroundPosition: '0 0, 10px 10px',
-                    }}
-                  >
-                    <div className="mx-auto w-fit rounded-lg bg-[#FFEECD] px-2.5 py-1 text-[10px] text-stone-700 shadow-2xs text-center">
-                      Messages sent here sync live to MsgMind Inbox
-                    </div>
-
-                    {chatLog.map((item, idx) => (
-                      <div
-                        key={idx}
-                        className="ml-auto max-w-[85%] rounded-xl rounded-tr-none bg-[#D9FDD3] px-3 py-2 shadow-xs text-zinc-900"
-                      >
-                        <div className="flex items-center justify-between gap-2 text-[10px] mb-0.5">
-                          <span className="font-semibold text-[#008069]">{item.sender}</span>
-                          <span
-                            className={`rounded px-1.5 py-0.2 text-[9px] font-semibold uppercase ${
-                              item.priority === 'urgent'
-                                ? 'bg-red-100 text-red-700'
-                                : item.priority === 'important'
-                                  ? 'bg-amber-100 text-amber-800'
-                                  : 'bg-black/5 text-stone-600'
-                            }`}
-                          >
-                            {item.priority}
-                          </span>
-                        </div>
-                        <p className="text-xs leading-snug">{item.text}</p>
-                        <div className="mt-1 flex items-center justify-end gap-1 text-[10px] text-stone-500">
-                          <span>{item.time}</span>
-                          <CheckCheck className="w-3.5 h-3.5 text-[#53BDEB]" />
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-
-                  <form onSubmit={handleWaSend} className="p-2 bg-[#F0F2F5] flex items-center gap-2">
-                    <input
-                      type="text"
-                      value={waText}
-                      onChange={(e) => setWaText(e.target.value)}
-                      placeholder={`Type a message as ${sender}...`}
-                      className="flex-1 rounded-full bg-white px-3.5 py-2 text-xs text-zinc-800 placeholder:text-stone-400 focus:outline-none shadow-2xs"
-                    />
-                    <button
-                      type="submit"
-                      disabled={!waText.trim()}
-                      aria-label="Send WhatsApp message"
-                      className="w-9 h-9 rounded-full bg-[#00A884] text-white flex items-center justify-center hover:bg-[#008f6f] transition-colors disabled:opacity-40 shrink-0 shadow-xs"
-                    >
-                      <Send className="w-4 h-4 translate-x-[-1px]" />
-                    </button>
-                  </form>
-                </div>
-              </>
-            )}
-          </div>
-
-          <div className="relative">
-            <button
-              onClick={() => {
-                setOpen((o) => !o);
-                setWaOpen(false);
-              }}
-              className="flex items-center gap-1.5 rounded-lg border border-stone-200 bg-white px-3 py-2 text-sm font-medium text-stone-700 hover:bg-stone-50 hover:border-stone-300 transition-colors"
-            >
-              <span className="relative flex h-2 w-2">
-                <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-60" />
-                <span className="relative inline-flex h-2 w-2 rounded-full bg-emerald-500" />
-              </span>
-              <span className="hidden md:inline">Demo Simulator</span>
-              <ChevronDown className={`w-4 h-4 text-stone-400 transition-transform ${open ? 'rotate-180' : ''}`} />
-            </button>
-
-            {open && (
-              <>
-                <div className="fixed inset-0 z-10" onClick={() => setOpen(false)} />
-                <div className="absolute right-0 mt-2 w-72 z-20 rounded-xl border border-stone-200 bg-white shadow-lg p-1.5 animate-[fadeUp_0.15s_ease-out]">
+                <div className="fixed inset-0 z-30" onClick={() => setMenu('none')} />
+                <div className="surface absolute inset-x-3 z-40 mt-2 p-1.5 shadow-2xl sm:inset-x-auto sm:right-0 sm:w-72">
                   {simulations.map((s) => (
                     <button
                       key={s.run}
                       onClick={() => {
-                        onSimulate(s.run);
-                        setOpen(false);
+                        props.onSimulate(s.run);
+                        setMenu('none');
                       }}
-                      className="w-full text-left rounded-lg px-3 py-2.5 text-sm text-stone-700 hover:bg-stone-100 transition-colors"
+                      className="block w-full rounded-lg px-3 py-2.5 text-left hover:bg-canvas"
                     >
-                      {s.label}
+                      <span className="block text-sm font-semibold">{s.label}</span>
+                      <span className="block text-xs text-ink-muted">{s.hint}</span>
                     </button>
                   ))}
                 </div>
@@ -258,12 +84,32 @@ export function Header({ onImport, onSimulate, onSyncGmail, onSendWhatsApp, sync
             )}
           </div>
 
-          <button
-            onClick={onImport}
-            className="flex items-center gap-1.5 rounded-lg bg-slate-900 px-3.5 py-2 text-sm font-medium text-white hover:bg-slate-700 transition-colors"
-          >
-            <Upload className="w-4 h-4" />
-            Import JSON
+          <div className="sm:relative">
+            <button onClick={() => toggle('wa')} aria-expanded={menu === 'wa'} aria-label="WhatsApp simulator" className="btn btn-secondary">
+              <MessageCircle className="h-4 w-4 text-[#008069]" />
+              <span className="hidden md:inline">WhatsApp</span>
+            </button>
+            {menu === 'wa' && (
+              <>
+                <div className="fixed inset-0 z-30" onClick={() => setMenu('none')} />
+                <WhatsAppPopover
+                  chatLog={chatLog}
+                  onLog={(e) => setChatLog((prev) => [...prev, e])}
+                  onSend={props.onSendWhatsApp}
+                  onClose={() => setMenu('none')}
+                />
+              </>
+            )}
+          </div>
+
+          <button onClick={props.onImport} aria-label="Import JSON" className="btn btn-secondary">
+            <Upload className="h-4 w-4" />
+            <span className="hidden md:inline">Import</span>
+          </button>
+
+          <button onClick={props.onSyncGmail} disabled={props.syncing} className="btn btn-primary ml-auto sm:ml-0">
+            <RefreshCw className={`h-4 w-4 ${props.syncing ? 'animate-spin' : ''}`} />
+            {props.syncing ? 'Syncing…' : 'Sync Gmail'}
           </button>
         </div>
       </div>

@@ -1,17 +1,21 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
+import { X } from 'lucide-react';
+import type { Message } from '@/types';
 import {
   summarizeThread,
   extractEventTimeline,
   askThreadQuestion,
-} from '../lib/api';
+} from '@/lib/api';
+import { formatDateTime } from '@/lib/ui';
 
 interface Props {
   threadId: string | null;
   sender?: string;
+  messages: Message[];
   onClose: () => void;
 }
 
-export const ThreadIntelligenceModal: React.FC<Props> = ({ threadId, sender, onClose }) => {
+export const ThreadIntelligenceModal: React.FC<Props> = ({ threadId, sender, messages, onClose }) => {
   const [tab, setTab] = useState<'summary' | 'event' | 'ask'>('summary');
   const [loading, setLoading] = useState(false);
   const [summaryData, setSummaryData] = useState<any>(null);
@@ -20,18 +24,16 @@ export const ThreadIntelligenceModal: React.FC<Props> = ({ threadId, sender, onC
   const [qaResult, setQaResult] = useState<any>(null);
   const [error, setError] = useState('');
 
-  if (!threadId) return null;
-
   const handleLoadSummary = async () => {
     setTab('summary');
-    if (summaryData) return;
+    if (!threadId || summaryData) return;
     setLoading(true);
     setError('');
     try {
       const res = await summarizeThread(threadId);
       setSummaryData(res);
     } catch (e: any) {
-      setError(e.message || 'Failed to summarize thread');
+      setError(`Couldn't summarize this thread (${e.message}). Check that the backend is running.`);
     } finally {
       setLoading(false);
     }
@@ -39,14 +41,14 @@ export const ThreadIntelligenceModal: React.FC<Props> = ({ threadId, sender, onC
 
   const handleLoadEvent = async () => {
     setTab('event');
-    if (eventData) return;
+    if (!threadId || eventData) return;
     setLoading(true);
     setError('');
     try {
       const res = await extractEventTimeline(threadId);
       setEventData(res);
     } catch (e: any) {
-      setError(e.message || 'Failed to extract event timeline');
+      setError(`Couldn't build the event timeline (${e.message}). Check that the backend is running.`);
     } finally {
       setLoading(false);
     }
@@ -54,163 +56,122 @@ export const ThreadIntelligenceModal: React.FC<Props> = ({ threadId, sender, onC
 
   const handleAsk = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!question.trim()) return;
+    if (!threadId || !question.trim()) return;
     setLoading(true);
     setError('');
     try {
       const res = await askThreadQuestion(threadId, question.trim());
       setQaResult(res);
     } catch (err: any) {
-      setError(err.message || 'Could not answer question');
+      setError(`Couldn't answer that (${err.message}). Check that the backend is running.`);
     } finally {
       setLoading(false);
     }
   };
 
-  // Trigger summary on first open if not yet loaded
-  if (tab === 'summary' && !summaryData && !loading && !error) {
+  // Load the summary once when the dialog opens (App remounts this per thread)
+  useEffect(() => {
     handleLoadSummary();
-  }
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  if (!threadId) return null;
+
+  const thread = messages.filter((m) => m.threadId === threadId).sort((a, b) => a.timestamp - b.timestamp);
+  const list = (title: string, items?: string[]) =>
+    items && items.length > 0 ? (
+      <div>
+        <h4 className="font-semibold">{title}</h4>
+        <ul className="mt-1 list-disc space-y-1 pl-5 text-ink-soft">
+          {items.map((item, i) => <li key={i}>{item}</li>)}
+        </ul>
+      </div>
+    ) : null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
-      <div className="w-full max-w-2xl rounded-2xl bg-white p-6 shadow-xl border border-slate-200 max-h-[85vh] overflow-y-auto">
-        <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-          <div>
-            <h3 className="text-lg font-semibold text-slate-900">Thread Intelligence</h3>
-            <p className="text-xs text-slate-500">
-              {sender ? `${sender} · ` : ''}Thread: {threadId}
-            </p>
+    <div className="fixed inset-0 z-50 flex justify-end bg-night/50" onClick={onClose}>
+      <div role="dialog" aria-modal="true" aria-label="Thread details" onClick={(e) => e.stopPropagation()} className="flex h-full w-full max-w-xl flex-col bg-white shadow-2xl">
+        <div className="flex items-start justify-between gap-3 border-b border-line p-5">
+          <div className="min-w-0">
+            <h2 className="text-xl font-bold">{sender || 'Thread'}</h2>
+            <p className="truncate text-sm text-ink-muted">Thread {threadId}</p>
           </div>
-          <button
-            onClick={onClose}
-            className="rounded-lg px-2.5 py-1 text-sm font-medium text-slate-600 hover:bg-slate-100"
-          >
-            Close
-          </button>
+          <button onClick={onClose} aria-label="Close" className="btn btn-quiet px-2"><X className="h-5 w-5" /></button>
         </div>
 
-        <div className="mt-4 flex gap-2">
-          <button
-            onClick={handleLoadSummary}
-            className={`rounded-lg px-3 py-1.5 text-sm font-medium ${
-              tab === 'summary' ? 'bg-indigo-600 text-white' : 'bg-slate-100 text-slate-700'
-            }`}
-          >
-            Smart Summary
-          </button>
-          <button
-            onClick={handleLoadEvent}
-            className={`rounded-lg px-3 py-1.5 text-sm font-medium ${
-              tab === 'event' ? 'bg-indigo-600 text-white' : 'bg-slate-100 text-slate-700'
-            }`}
-          >
-            Event Timeline
-          </button>
-          <button
-            onClick={() => setTab('ask')}
-            className={`rounded-lg px-3 py-1.5 text-sm font-medium ${
-              tab === 'ask' ? 'bg-indigo-600 text-white' : 'bg-slate-100 text-slate-700'
-            }`}
-          >
-            Ask Thread
-          </button>
-        </div>
-
-        {loading && <p className="mt-4 text-sm text-indigo-600">Analyzing thread...</p>}
-        {error && <p className="mt-4 text-sm text-rose-600">{error}</p>}
-
-        {tab === 'summary' && summaryData && !loading && (
-          <div className="mt-4 space-y-3 text-sm text-slate-700">
-            <div className="rounded-xl bg-indigo-50/60 p-3 border border-indigo-100">
-              <span className="font-semibold text-indigo-950">Purpose: </span>
-              {summaryData.one_line_purpose}
-            </div>
-            <div>
-              <h4 className="font-semibold text-slate-900">Your Actions</h4>
-              <ul className="list-disc pl-5 mt-1 space-y-1">
-                {(summaryData.user_actions_required || []).map((item: string, i: number) => (
-                  <li key={i}>{item}</li>
-                ))}
-              </ul>
-            </div>
-            <div>
-              <h4 className="font-semibold text-slate-900">Deadlines & Dates</h4>
-              <ul className="list-disc pl-5 mt-1 space-y-1">
-                {(summaryData.deadlines_and_dates || []).map((item: string, i: number) => (
-                  <li key={i}>{item}</li>
-                ))}
-              </ul>
-            </div>
-            <div>
-              <h4 className="font-semibold text-slate-900">Key Updates</h4>
-              <ul className="list-disc pl-5 mt-1 space-y-1">
-                {(summaryData.key_updates || []).map((item: string, i: number) => (
-                  <li key={i}>{item}</li>
-                ))}
-              </ul>
-            </div>
-          </div>
-        )}
-
-        {tab === 'event' && eventData && !loading && (
-          <div className="mt-4 space-y-3 text-sm text-slate-700">
-            <div className="rounded-xl bg-amber-50/70 p-3 border border-amber-100">
-              <div className="font-semibold text-slate-900">{eventData.event_name || 'Event Details'}</div>
-              <div className="text-xs text-slate-600 mt-0.5">
-                Organizer: {eventData.organizer || 'Unclear'} · Type: {eventData.event_type || 'Unclear'}
+        <div className="flex-1 space-y-5 overflow-y-auto p-5 text-sm">
+          <div className="space-y-2">
+            {thread.length === 0 && <p className="text-ink-muted">No messages in this thread.</p>}
+            {thread.map((m) => (
+              <div key={m.id} className="rounded-xl bg-canvas p-3.5">
+                <div className="flex justify-between gap-2 text-xs text-ink-muted">
+                  <span className="font-semibold text-ink">{m.sender}</span>
+                  <time>{formatDateTime(m.timestamp)}</time>
+                </div>
+                <p className="mt-1 whitespace-pre-line break-words leading-relaxed">{m.text}</p>
               </div>
+            ))}
+          </div>
+
+          <div className="flex gap-1 rounded-lg bg-canvas p-1">
+            {[
+              { key: 'summary', label: 'Summary', run: handleLoadSummary },
+              { key: 'event', label: 'Event timeline', run: handleLoadEvent },
+              { key: 'ask', label: 'Ask a question', run: () => { setTab('ask'); setError(''); } },
+            ].map((t) => (
+              <button key={t.key} onClick={t.run} aria-pressed={tab === t.key} className={`flex-1 rounded-md px-2 py-1.5 text-xs font-semibold ${tab === t.key ? 'bg-white shadow-sm' : 'text-ink-muted'}`}>
+                {t.label}
+              </button>
+            ))}
+          </div>
+
+          {loading && <div className="skeleton h-28" aria-label="Analyzing thread" />}
+          {error && !loading && <p className="rounded-lg bg-important-tint px-3 py-2.5 text-important">{error}</p>}
+
+          {tab === 'summary' && summaryData && !loading && (
+            <div className="space-y-4">
+              <p className="rounded-xl bg-brand-tint p-3.5 font-semibold">{summaryData.one_line_purpose}</p>
+              {list('Your actions', summaryData.user_actions_required)}
+              {list('Deadlines and dates', summaryData.deadlines_and_dates)}
+              {list('Key updates', summaryData.key_updates)}
             </div>
-            <div className="space-y-2">
+          )}
+
+          {tab === 'event' && eventData && !loading && (
+            <div className="space-y-3">
+              <div>
+                <h4 className="font-semibold">{eventData.event_name || 'Event details'}</h4>
+                <p className="text-xs text-ink-muted">Organizer: {eventData.organizer || 'Unclear'}. Type: {eventData.event_type || 'Unclear'}.</p>
+              </div>
               {(eventData.timeline || []).map((m: any, i: number) => (
-                <div key={i} className="rounded-xl border border-slate-200 p-3">
-                  <div className="font-medium text-slate-900">{m.milestone}</div>
-                  <div className="text-xs text-slate-500 mt-0.5">
-                    {m.date || 'Date unclear'} {m.time ? `at ${m.time}` : ''} · Owner: {m.owner || 'Unclear'}
-                  </div>
-                  {m.consequence_if_missed && m.consequence_if_missed !== 'Unclear' && (
-                    <div className="text-xs text-rose-600 mt-1">If missed: {m.consequence_if_missed}</div>
-                  )}
+                <div key={i} className="rounded-xl border border-line p-3.5">
+                  <div className="font-semibold">{m.milestone}</div>
+                  <div className="mt-0.5 text-xs text-ink-muted">{m.date || 'Date unclear'} {m.time ? `at ${m.time}` : ''}. Owner: {m.owner || 'Unclear'}.</div>
+                  {m.consequence_if_missed && m.consequence_if_missed !== 'Unclear' && <div className="mt-1 text-xs text-urgent">If missed: {m.consequence_if_missed}</div>}
                 </div>
               ))}
             </div>
-          </div>
-        )}
+          )}
 
-        {tab === 'ask' && (
-          <div className="mt-4 space-y-3">
-            <form onSubmit={handleAsk} className="flex gap-2">
-              <input
-                type="text"
-                value={question}
-                onChange={(e) => setQuestion(e.target.value)}
-                placeholder="Ask e.g. What is the exact deadline or submission link?"
-                className="flex-1 rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none"
-              />
-              <button
-                type="submit"
-                disabled={loading}
-                className="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-700 disabled:opacity-50"
-              >
-                Ask
-              </button>
-            </form>
-
-            {qaResult && (
-              <div className="rounded-xl border border-slate-200 bg-slate-50 p-3.5 text-sm space-y-2">
-                <p className="text-slate-900 font-medium">{qaResult.answer}</p>
-                {qaResult.evidence_excerpt && (
-                  <blockquote className="border-l-2 border-indigo-400 pl-2.5 text-xs italic text-slate-600">
-                    "{qaResult.evidence_excerpt}"
-                  </blockquote>
-                )}
-                {qaResult.is_ambiguous && qaResult.ambiguity_note && (
-                  <p className="text-xs text-amber-700">Note: {qaResult.ambiguity_note}</p>
-                )}
-              </div>
-            )}
-          </div>
-        )}
+          {tab === 'ask' && (
+            <div className="space-y-3">
+              <form onSubmit={handleAsk} className="flex gap-2">
+                <input value={question} onChange={(e) => setQuestion(e.target.value)} placeholder="What is the exact deadline?" aria-label="Question" className="field" />
+                <button type="submit" disabled={loading || !question.trim()} className="btn btn-primary">Ask</button>
+              </form>
+              {qaResult && (
+                <div className="space-y-2 rounded-xl bg-canvas p-3.5">
+                  <p className="font-semibold">{qaResult.answer}</p>
+                  {qaResult.evidence_excerpt && <p className="leading-7"><span className="evidence-mark">“{qaResult.evidence_excerpt}”</span></p>}
+                  {qaResult.is_ambiguous && qaResult.ambiguity_note && <p className="text-xs text-important">{qaResult.ambiguity_note}</p>}
+                </div>
+              )}
+            </div>
+          )}
+        </div>
       </div>
     </div>
   );

@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { Copy, RefreshCw, ShieldCheck, Sparkles } from 'lucide-react';
 import type { ActionCard, Message } from '@/types';
 import {
   fetchDailyBriefing,
@@ -49,76 +50,73 @@ export const DailyBriefingBanner: React.FC<ExtrasProps> = ({ online, messages = 
     }
   };
 
+  const columns = briefing
+    ? [
+        { title: 'Top priorities', dot: 'bg-urgent', items: briefing.top_three_priorities || [], empty: 'No urgent items right now.' },
+        { title: 'Due today and tomorrow', dot: 'bg-amber-400', items: [...(briefing.due_today || []), ...(briefing.due_tomorrow || [])], empty: 'Nothing due.' },
+        { title: 'Waiting and blocked', dot: 'bg-brand', items: [...(briefing.awaiting_user_response || []), ...(briefing.waiting_on_others || [])], empty: 'All threads up to date.' },
+      ]
+    : [];
+
   return (
-    <div className="rise mt-5 rounded-2xl border border-indigo-200/80 bg-white p-4 shadow-sm">
+    <section className="surface p-4 sm:px-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h2 className="text-sm font-semibold text-slate-900">Daily Action Briefing</h2>
-          <p className="text-xs text-slate-500">
-            AI digest of overdue tasks, today’s deadlines, and top 3 priorities.
-          </p>
+        <div className="flex items-center gap-3">
+          <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-marker">
+            <Sparkles className="h-5 w-5" />
+          </span>
+          <div>
+            <h2 className="text-lg font-bold leading-tight">Daily briefing</h2>
+            <p className="text-sm text-ink-muted">Your priorities, due dates and blockers in one view.</p>
+          </div>
         </div>
-        <button
-          onClick={open ? () => setOpen(false) : loadBriefing}
-          className="rounded-lg bg-indigo-600 px-3.5 py-1.5 text-xs font-medium text-white hover:bg-indigo-700 btn-glow"
-        >
-          {open ? 'Hide Briefing' : 'Generate Today’s Brief'}
+        <button onClick={open ? () => setOpen(false) : loadBriefing} className="btn btn-secondary">
+          {open ? 'Hide briefing' : 'Show today’s briefing'}
         </button>
       </div>
 
       {open && (
-        <div className="rise mt-4 border-t border-slate-100 pt-3 text-sm">
-          {loading && (
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-3" aria-label="Synthesizing daily brief">
-              {[0, 1, 2].map((n) => <div key={n} className="skeleton h-24 rounded-xl" />)}
+        <div className="mt-4 border-t border-line pt-4">
+          {loading ? (
+            <div className="grid gap-3 md:grid-cols-3" aria-label="Preparing briefing">
+              {[0, 1, 2].map((n) => <div key={n} className="skeleton h-24" />)}
             </div>
-          )}
-          {briefing && !loading && (
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
-              <div style={{ animationDelay: '0ms' }} className="rise rounded-xl bg-rose-50/70 p-3 border border-rose-100">
-                <div className="font-semibold text-rose-900 mb-1">Top 3 Priorities</div>
-                <ul className="list-disc pl-4 space-y-1 text-slate-700">
-                  {(briefing.top_three_priorities || []).length === 0 ? (
-                    <li>No urgent items right now</li>
-                  ) : (
-                    (briefing.top_three_priorities || []).map((p: string, i: number) => <li key={i}>{p}</li>)
-                  )}
-                </ul>
-              </div>
-              <div style={{ animationDelay: '90ms' }} className="rise rounded-xl bg-amber-50/70 p-3 border border-amber-100">
-                <div className="font-semibold text-amber-900 mb-1">Due Today / Tomorrow</div>
-                <ul className="list-disc pl-4 space-y-1 text-slate-700">
-                  {[...(briefing.due_today || []), ...(briefing.due_tomorrow || [])].length === 0 ? (
-                    <li>No urgent deadlines due today</li>
-                  ) : (
-                    [...(briefing.due_today || []), ...(briefing.due_tomorrow || [])].map((d: string, i: number) => (
-                      <li key={i}>{d}</li>
-                    ))
-                  )}
-                </ul>
-              </div>
-              <div style={{ animationDelay: '180ms' }} className="rise rounded-xl bg-slate-50 p-3 border border-slate-200/80">
-                <div className="font-semibold text-slate-900 mb-1">Awaiting Response / Blockers</div>
-                <ul className="list-disc pl-4 space-y-1 text-slate-700">
-                  {[...(briefing.awaiting_user_response || []), ...(briefing.waiting_on_others || [])].length === 0 ? (
-                    <li>All threads up to date</li>
-                  ) : (
-                    [...(briefing.awaiting_user_response || []), ...(briefing.waiting_on_others || [])].map(
-                      (w: string, i: number) => <li key={i}>{w}</li>
-                    )
-                  )}
-                </ul>
-              </div>
+          ) : (
+            <div className="grid gap-5 md:grid-cols-3">
+              {columns.map((col) => (
+                <div key={col.title}>
+                  <h3 className="flex items-center gap-2 text-sm font-semibold">
+                    <span className={`h-2 w-2 rounded-full ${col.dot}`} />
+                    {col.title}
+                  </h3>
+                  <ul className="mt-2 space-y-1.5 text-sm leading-relaxed text-ink-soft">
+                    {col.items.length === 0 && <li className="text-ink-muted">{col.empty}</li>}
+                    {col.items.map((t: string, i: number) => <li key={i} className="rounded-lg bg-canvas px-3 py-2">{t}</li>)}
+                  </ul>
+                </div>
+              ))}
             </div>
           )}
         </div>
       )}
-    </div>
+    </section>
   );
 };
 
+function PanelHead({ title, text, action }: { title: string; text: string; action: React.ReactNode }) {
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-3">
+      <div>
+        <h2 className="text-lg font-bold">{title}</h2>
+        <p className="text-sm text-ink-muted">{text}</p>
+      </div>
+      {action}
+    </div>
+  );
+}
+
 export const MasterTimelinePanel: React.FC<ExtrasProps> = ({ online, cards = [] }) => {
-  const [items, setItems] = useState<any[]>([]);
+  const [remote, setItems] = useState<any[] | null>(null);
   const [loading, setLoading] = useState(false);
 
   const buildLocalTimeline = () =>
@@ -148,56 +146,46 @@ export const MasterTimelinePanel: React.FC<ExtrasProps> = ({ online, cards = [] 
     }
   };
 
+  const items = remote ?? buildLocalTimeline();
+
   return (
-    <div className="rise mt-6 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-      <div className="flex items-center justify-between mb-4">
-        <div>
-          <h2 className="text-base font-semibold text-slate-900">Consolidated Master Timeline</h2>
-          <p className="text-xs text-slate-500">All dates, meetings, and deadlines merged chronologically.</p>
-        </div>
-        <button
-          onClick={load}
-          disabled={loading}
-          className="rounded-lg bg-indigo-600 px-3.5 py-1.5 text-xs font-medium text-white hover:bg-indigo-700 btn-glow disabled:opacity-50"
-        >
-          {loading ? 'Extracting...' : 'Refresh Timeline'}
-        </button>
-      </div>
+    <section className="surface p-5 sm:p-6">
+      <PanelHead
+        title="All dates and deadlines"
+        text={remote ? 'Extracted from your messages.' : 'Built from your current action cards.'}
+        action={
+          <button onClick={load} disabled={loading} className="btn btn-primary">
+            <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />
+            {loading ? 'Refreshing…' : 'Refresh timeline'}
+          </button>
+        }
+      />
       {items.length === 0 ? (
-        <p className="text-sm text-slate-500">Click "Refresh Timeline" to extract every date across your messages.</p>
+        <p className="py-12 text-center text-sm text-ink-muted">No dates yet. Sync or import messages to fill the timeline.</p>
       ) : (
-        <div className="space-y-3">
+        <ol className="mt-6 ml-2 border-l-2 border-line">
           {items.map((item, idx) => (
-            <div
-              key={idx}
-              style={{ animationDelay: `${idx * 70}ms` }}
-              className={`rise rounded-xl border p-3.5 text-sm ${
-                item.has_conflict ? 'border-amber-300 bg-amber-50/60' : 'border-slate-200 bg-slate-50/50'
-              }`}
-            >
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="font-semibold text-slate-900">{item.event_or_task}</span>
-                <span className="rounded-full bg-indigo-100 px-2.5 py-0.5 text-xs font-medium text-indigo-800">
-                  {item.date_time}
-                </span>
+            <li key={idx} className="relative pb-6 pl-6 last:pb-0">
+              <span className={`absolute -left-[9px] top-1 h-4 w-4 rounded-full border-4 border-white ${item.has_conflict ? 'bg-amber-400' : item.item_type === 'Completed' ? 'bg-done' : 'bg-brand'}`} />
+              <div className="text-sm font-semibold text-brand">{item.date_time}</div>
+              <h3 className="mt-0.5 text-base font-semibold">{item.event_or_task}</h3>
+              <div className="mt-1.5 flex flex-wrap gap-1.5">
+                <span className="chip bg-canvas text-ink-soft">{item.item_type}</span>
+                <span className="chip bg-canvas text-ink-soft">{item.owner}</span>
+                <span className="chip bg-canvas text-ink-soft">Confidence: {item.confidence}</span>
               </div>
-              <div className="mt-1 text-xs text-slate-600">
-                Type: {item.item_type} · Owner: {item.owner} · Confidence: {item.confidence}
-              </div>
-              {item.has_conflict && (
-                <div className="mt-1.5 text-xs font-medium text-amber-800">Conflict: {item.conflict_note}</div>
-              )}
-            </div>
+              {item.has_conflict && <p className="mt-2 rounded-lg bg-important-tint px-3 py-2 text-sm text-important">{item.conflict_note}</p>}
+            </li>
           ))}
-        </div>
+        </ol>
       )}
-    </div>
+    </section>
   );
 };
 
 export const TeamCommitmentsPanel: React.FC<ExtrasProps> = ({ online, cards = [] }) => {
-  const [board, setBoard] = useState<any[]>([]);
-  const [commitments, setCommitments] = useState<any[]>([]);
+  const [remoteBoard, setBoard] = useState<any[] | null>(null);
+  const [remoteCommitments, setCommitments] = useState<any[] | null>(null);
   const [loading, setLoading] = useState(false);
 
   const buildLocalTeam = () => {
@@ -238,63 +226,58 @@ export const TeamCommitmentsPanel: React.FC<ExtrasProps> = ({ online, cards = []
     }
   };
 
+  const local = buildLocalTeam();
+  const board = remoteBoard ?? local.localBoard;
+  const commitments = remoteCommitments ?? local.localCommitments;
+
   return (
-    <div className="mt-6 space-y-6">
-      <div className="rise rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-        <div className="flex items-center justify-between mb-4">
-          <div>
-            <h2 className="text-base font-semibold text-slate-900">Team Action Board & Commitments</h2>
-            <p className="text-xs text-slate-500">Tracks promises made by you or teammates across threads.</p>
-          </div>
-          <button
-            onClick={load}
-            disabled={loading}
-            className="rounded-lg bg-indigo-600 px-3.5 py-1.5 text-xs font-medium text-white hover:bg-indigo-700 btn-glow disabled:opacity-50"
-          >
-            {loading ? 'Scanning...' : 'Scan Team & Commitments'}
-          </button>
-        </div>
+    <div className="space-y-5">
+      <section className="surface p-5 sm:px-6">
+        <PanelHead
+          title="Team board"
+          text={remoteBoard ? 'Scanned from your messages.' : 'Built from your current action cards.'}
+          action={
+            <button onClick={load} disabled={loading} className="btn btn-primary">
+              <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />
+              {loading ? 'Scanning…' : 'Scan messages'}
+            </button>
+          }
+        />
+      </section>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          <div>
-            <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-500 mb-2">Team Tasks</h3>
-            {board.length === 0 ? (
-              <p className="text-xs text-slate-400">No shared team tasks scanned yet.</p>
-            ) : (
-              <div className="space-y-2.5">
-                {board.map((t, i) => (
-                  <div key={i} style={{ animationDelay: `${i * 70}ms` }} className="rise rounded-xl border border-slate-200 p-3 text-xs">
-                    <div className="font-semibold text-slate-900">{t.task}</div>
-                    <div className="text-slate-600 mt-0.5">
-                      Owner: <span className="font-medium">{t.owner}</span> · Due: {t.deadline || 'TBD'}
-                    </div>
-                    {t.blocker && t.blocker !== 'None' && (
-                      <div className="text-rose-600 mt-1">Blocker: {t.blocker}</div>
-                    )}
-                  </div>
-                ))}
-              </div>
-            )}
+      <div className="grid items-start gap-5 md:grid-cols-2">
+        <section>
+          <h3 className="mb-3 text-base font-semibold">Team tasks ({board.length})</h3>
+          <div className="space-y-3">
+            {board.length === 0 && <p className="surface p-6 text-sm text-ink-muted">No team tasks found.</p>}
+            {board.map((t, i) => (
+              <article key={i} className="surface p-4">
+                <div className="text-sm font-semibold">{t.task}</div>
+                <div className="mt-2 flex flex-wrap gap-1.5">
+                  <span className="chip bg-brand-tint text-brand">{t.owner}</span>
+                  <span className="chip bg-canvas text-ink-soft">Due {t.deadline || 'not set'}</span>
+                </div>
+                {t.blocker && t.blocker !== 'None' && <p className="mt-2 rounded-lg bg-urgent-tint px-3 py-2 text-xs font-semibold text-urgent">Blocked: {t.blocker}</p>}
+              </article>
+            ))}
           </div>
-
-          <div>
-            <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-500 mb-2">Tracked Promises</h3>
-            {commitments.length === 0 ? (
-              <p className="text-xs text-slate-400">No explicit commitments scanned yet.</p>
-            ) : (
-              <div className="space-y-2.5">
-                {commitments.map((c, i) => (
-                  <div key={i} style={{ animationDelay: `${i * 70}ms` }} className="rise rounded-xl border border-slate-200 p-3 text-xs">
-                    <div className="font-semibold text-slate-900">{c.description}</div>
-                    <div className="text-slate-600 mt-0.5">
-                      By: {c.person_responsible} · Status: {c.status} · Due: {c.deadline || 'Unspecified'}
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
+        </section>
+        <section>
+          <h3 className="mb-3 text-base font-semibold">Promises tracked ({commitments.length})</h3>
+          <div className="space-y-3">
+            {commitments.length === 0 && <p className="surface p-6 text-sm text-ink-muted">No promises found.</p>}
+            {commitments.map((c, i) => (
+              <article key={i} className="surface p-4">
+                <div className="text-sm font-semibold">{c.description}</div>
+                <div className="mt-2 flex flex-wrap gap-1.5">
+                  <span className="chip bg-brand-tint text-brand">{c.person_responsible}</span>
+                  <span className={`chip ${c.status === 'Completed' ? 'bg-done-tint text-done' : 'bg-canvas text-ink-soft'}`}>{c.status}</span>
+                  <span className="chip bg-canvas text-ink-soft">Due {c.deadline || 'not set'}</span>
+                </div>
+              </article>
+            ))}
           </div>
-        </div>
+        </section>
       </div>
     </div>
   );
@@ -304,6 +287,7 @@ export const PrivacyRedactorPanel: React.FC<{ online: boolean }> = ({ online }) 
   const [input, setInput] = useState('');
   const [result, setResult] = useState<any>(null);
   const [loading, setLoading] = useState(false);
+  const [copied, setCopied] = useState(false);
 
   const localRedact = (raw: string) => {
     const detected: string[] = [];
@@ -344,41 +328,41 @@ export const PrivacyRedactorPanel: React.FC<{ online: boolean }> = ({ online }) 
     }
   };
 
+  const sample = 'Hi, mail me at riya.sharma@example.com or call 98765 43210. The OTP is 482913.';
+
   return (
-    <div className="rise mt-6 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-      <h2 className="text-base font-semibold text-slate-900">Privacy & Redaction Assistant</h2>
-      <p className="text-xs text-slate-500 mb-3">
-        Scrub phone numbers, emails, OTPs, roll numbers, and sensitive IDs before sharing a message thread.
-      </p>
-      <textarea
-        rows={4}
-        value={input}
-        onChange={(e) => setInput(e.target.value)}
-        placeholder="Paste an email or chat snippet here to redact sensitive details..."
-        className="w-full rounded-xl border border-slate-300 p-3 text-sm focus:border-indigo-500 focus:outline-none"
-      />
-      <div className="mt-3 flex items-center justify-between">
-        <button
-          onClick={handleRedact}
-          disabled={loading || !input.trim()}
-          className="rounded-lg bg-indigo-600 px-4 py-2 text-xs font-medium text-white hover:bg-indigo-700 btn-glow disabled:opacity-50"
-        >
-          {loading ? 'Redacting...' : 'Redact Sensitive Info'}
+    <div className="grid items-start gap-5 lg:grid-cols-2">
+      <section className="surface p-5 sm:p-6">
+        <PanelHead
+          title="Original text"
+          text="Paste an email or chat before you share it."
+          action={<button onClick={() => { setInput(sample); setResult(null); }} className="btn btn-sm btn-quiet">Use sample text</button>}
+        />
+        <textarea rows={9} value={input} onChange={(e) => { setInput(e.target.value); setResult(null); }} placeholder="Paste text here" aria-label="Text to redact" className="field mt-4 leading-relaxed" />
+        <button onClick={handleRedact} disabled={loading || !input.trim()} className="btn btn-primary mt-3">
+          <ShieldCheck className="h-4 w-4" />
+          {loading ? 'Redacting…' : 'Redact sensitive details'}
         </button>
-        {result && (
-          <span className="text-xs font-medium text-slate-600">
-            Risk Level: <strong className="uppercase">{result.risk_level}</strong>
-          </span>
+      </section>
+
+      <section className="surface p-5 sm:p-6" aria-live="polite">
+        <PanelHead
+          title="Safe to share"
+          text="Check the result before sending it."
+          action={result && <button onClick={() => { navigator.clipboard?.writeText(result.redacted_text); setCopied(true); window.setTimeout(() => setCopied(false), 1800); }} className="btn btn-sm btn-secondary"><Copy className="h-3.5 w-3.5" />{copied ? 'Copied' : 'Copy'}</button>}
+        />
+        {!result ? (
+          <p className="py-16 text-center text-sm text-ink-muted">The redacted version will appear here.</p>
+        ) : (
+          <>
+            <div className="mt-4 flex flex-wrap gap-1.5">
+              <span className={`chip capitalize ${result.risk_level === 'high' ? 'bg-urgent-tint text-urgent' : result.risk_level === 'medium' ? 'bg-important-tint text-important' : 'bg-done-tint text-done'}`}>{result.risk_level} risk</span>
+              {(result.detected_sensitive_items || []).map((d: string) => <span key={d} className="chip bg-canvas text-ink-soft">{d}</span>)}
+            </div>
+            <pre className="mt-3 whitespace-pre-wrap break-words rounded-xl bg-canvas p-4 font-sans text-sm leading-7">{result.redacted_text}</pre>
+          </>
         )}
-      </div>
-      {result && (
-        <div className="mt-4 rounded-xl bg-slate-50 border border-slate-200 p-3.5 text-sm">
-          <div className="text-xs font-semibold text-slate-700 mb-1">
-            Detected: {(result.detected_sensitive_items || []).join(', ') || 'None'}
-          </div>
-          <pre className="whitespace-pre-wrap font-sans text-slate-800">{result.redacted_text}</pre>
-        </div>
-      )}
+      </section>
     </div>
   );
 };
