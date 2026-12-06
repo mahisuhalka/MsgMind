@@ -1,15 +1,17 @@
 import { useState } from 'react';
-import { ChevronDown, Clock, HelpCircle, Mail, Hash, MessageCircle } from 'lucide-react';
-import type { ActionCard, Channel, Message } from '@/types';
-import { channelClasses, channelIconName, formatTime, priorityBadgeClasses } from '@/lib/ui';
+import { ChevronDown, Sparkles } from 'lucide-react';
+import type { Channel, Message } from '@/types';
+import { channelMeta, formatTime, priorityBadgeClasses } from '@/lib/ui';
 import { priorityLabel } from '@/data';
+import type { Filter } from '@/components/StatsRow';
 
-type Filter = 'all' | 'urgent' | 'important' | 'general';
 type ChannelFilter = 'all' | Channel;
 
 interface Props {
   messages: Message[];
-  cards: ActionCard[];
+  filter: Filter;
+  onFilter: (f: Filter) => void;
+  search: string;
 }
 
 const filters: { key: Filter; label: string }[] = [
@@ -19,174 +21,104 @@ const filters: { key: Filter; label: string }[] = [
   { key: 'general', label: 'General' },
 ];
 
-const channelFilters: { key: ChannelFilter; label: string }[] = [
-  { key: 'all', label: 'All Channels' },
-  { key: 'Email', label: 'Email' },
-  { key: 'WhatsApp', label: 'WhatsApp' },
-  { key: 'Slack', label: 'Slack' },
-];
+const channels: ChannelFilter[] = ['all', 'Email', 'WhatsApp', 'Slack'];
+const rank = { urgent: 0, important: 1, general: 2 };
 
-const priorityBorderAccent: Record<Message['priority'], string> = {
-  urgent: 'border-l-4 border-l-red-500',
-  important: 'border-l-4 border-l-amber-400',
-  general: '',
-};
+export function Inbox({ messages, filter, onFilter, search }: Props) {
+  const [channel, setChannel] = useState<ChannelFilter>('all');
+  const q = search.trim().toLowerCase();
 
-export function Inbox({ messages, cards }: Props) {
-  const [filter, setFilter] = useState<Filter>('all');
-  const [channelFilter, setChannelFilter] = useState<ChannelFilter>('all');
-
-  const shown = messages.filter((m) => {
-    const matchesPriority = filter === 'all' || m.priority === filter;
-    const matchesChannel = channelFilter === 'all' || m.channel === channelFilter;
-    return matchesPriority && matchesChannel;
-  });
-
-  const counts: Record<Filter, number> = {
-    all: messages.length,
-    urgent: messages.filter((m) => m.priority === 'urgent').length,
-    important: messages.filter((m) => m.priority === 'important').length,
-    general: messages.filter((m) => m.priority === 'general').length,
-  };
+  const shown = messages
+    .filter(
+      (m) =>
+        (filter === 'all' || m.priority === filter) &&
+        (channel === 'all' || m.channel === channel) &&
+        (!q || `${m.sender} ${m.text}`.toLowerCase().includes(q)),
+    )
+    .sort((a, b) => rank[a.priority] - rank[b.priority] || b.timestamp - a.timestamp);
 
   return (
-    <div className="rounded-2xl border border-slate-200 bg-white shadow-sm">
-      <div className="px-5 pt-4 pb-3 border-b border-slate-100">
-        <div className="flex items-center justify-between gap-2">
-          <h2 className="text-sm font-semibold text-slate-900">Prioritized Inbox</h2>
-          <span className="text-[11px] font-medium text-slate-400">
-            Showing {shown.length} of {messages.length}
-          </span>
+    <section className="surface overflow-hidden">
+      <div className="border-b border-line p-4 sm:px-5">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h2 className="text-lg font-bold">Prioritized inbox</h2>
+          <select
+            value={channel}
+            onChange={(e) => setChannel(e.target.value as ChannelFilter)}
+            aria-label="Filter by channel"
+            className="field w-auto py-1.5 text-xs font-semibold"
+          >
+            {channels.map((c) => (
+              <option key={c} value={c}>{c === 'all' ? 'All channels' : c}</option>
+            ))}
+          </select>
         </div>
-
-        <div className="mt-3 flex flex-wrap gap-1.5">
+        <div className="mt-3 flex gap-1 overflow-x-auto rounded-lg bg-canvas p-1">
           {filters.map((f) => (
             <button
               key={f.key}
-              onClick={() => setFilter(f.key)}
-              className={`rounded-full px-3 py-1.5 text-xs font-medium border transition-colors flex items-center gap-1.5 ${
-                filter === f.key
-                  ? 'bg-slate-900 text-white border-slate-900'
-                  : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
+              onClick={() => onFilter(f.key)}
+              aria-pressed={filter === f.key}
+              className={`flex-1 whitespace-nowrap rounded-md px-3 py-1.5 text-xs font-semibold transition-colors ${
+                filter === f.key ? 'bg-white text-ink shadow-sm' : 'text-ink-muted hover:text-ink'
               }`}
             >
               {f.label}
-              {f.key === 'urgent' && (
-                <span className={`rounded-full px-1.5 text-[10px] leading-4 font-semibold ${filter === f.key ? 'bg-red-500/90 text-white' : 'bg-red-100 text-red-700'}`}>
-                  {counts.urgent}
-                </span>
-              )}
-              {f.key === 'important' && (
-                <span className={`rounded-full px-1.5 text-[10px] leading-4 font-semibold ${filter === f.key ? 'bg-amber-500/90 text-white' : 'bg-amber-100 text-amber-700'}`}>
-                  {counts.important}
-                </span>
-              )}
-              {f.key === 'general' && (
-                <span className={`rounded-full px-1.5 text-[10px] leading-4 font-semibold ${filter === f.key ? 'bg-slate-600 text-white' : 'bg-slate-200 text-slate-600'}`}>
-                  {counts.general}
-                </span>
-              )}
-            </button>
-          ))}
-        </div>
-
-        <div className="mt-2.5 flex items-center gap-1.5 overflow-x-auto pb-0.5">
-          {channelFilters.map((cf) => (
-            <button
-              key={cf.key}
-              type="button"
-              onClick={() => setChannelFilter(cf.key)}
-              className={`shrink-0 rounded-lg px-2.5 py-1 text-[11px] font-medium transition-colors ${
-                channelFilter === cf.key
-                  ? 'bg-sky-50 text-sky-700 border border-sky-200'
-                  : 'text-slate-500 hover:bg-slate-100 border border-transparent'
-              }`}
-            >
-              {cf.label}
+              <span className="ml-1.5 tabular-nums text-ink-muted">
+                {f.key === 'all' ? messages.length : messages.filter((m) => m.priority === f.key).length}
+              </span>
             </button>
           ))}
         </div>
       </div>
 
-      <div className="p-4 space-y-3 max-h-[calc(100vh-220px)] overflow-y-auto">
+      <div className="divide-y divide-line lg:max-h-[720px] lg:overflow-y-auto">
         {shown.length === 0 && (
-          <p className="text-sm text-slate-400 text-center py-10">No messages match this filter.</p>
+          <div className="px-5 py-14 text-center">
+            <p className="text-sm font-semibold">No messages match</p>
+            <p className="mt-1 text-sm text-ink-muted">Clear the search or choose a different filter.</p>
+          </div>
         )}
-        {shown.map((m) => (
-          <MessageCard key={m.id} message={m} hasCard={cards.some((c) => c.threadId === m.threadId)} />
-        ))}
+        {shown.map((m) => <MessageRow key={m.id} message={m} />)}
       </div>
-    </div>
+    </section>
   );
 }
 
-function MessageCard({ message, hasCard }: { message: Message; hasCard: boolean }) {
+function MessageRow({ message }: { message: Message }) {
   const [showReason, setShowReason] = useState(false);
   const [expanded, setExpanded] = useState(false);
-  const ChannelIcon = channelIconName(message.channel) === 'mail' ? Mail : channelIconName(message.channel) === 'hash' ? Hash : MessageCircle;
+  const { icon: Icon, classes } = channelMeta[message.channel];
   const isLong = message.text.length > 180;
 
   return (
-    <article
-      className={`rounded-xl border border-slate-200 bg-white p-4 transition-all hover:shadow-md hover:border-slate-300 ${priorityBorderAccent[message.priority]}`}
-    >
-      <div className="flex items-start justify-between gap-3">
-        <div className="flex items-center gap-2 min-w-0">
-          <div className="w-8 h-8 rounded-full bg-slate-100 text-slate-600 text-xs font-semibold flex items-center justify-center shrink-0">
-            {message.sender.slice(0, 2).toUpperCase()}
-          </div>
-          <div className="min-w-0">
-            <div className="flex items-center gap-2 flex-wrap">
-              <span className="text-sm font-medium text-slate-900 truncate">{message.sender}</span>
-              <span className={`inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 text-[10px] font-medium ${channelClasses(message.channel)}`}>
-                <ChannelIcon className="w-3 h-3" />
-                {message.channel}
-              </span>
-              {hasCard && (
-                <span className="rounded-md bg-slate-100 border border-slate-200 px-1.5 py-0.5 text-[10px] font-medium text-slate-500">
-                  {message.threadId}
-                </span>
-              )}
-            </div>
-            <div className="flex items-center gap-1 text-[11px] text-slate-400 mt-0.5">
-              <Clock className="w-3 h-3" />
-              {formatTime(message.timestamp)}
-            </div>
-          </div>
-        </div>
-        <span className={`shrink-0 rounded-full border px-2.5 py-1 text-[11px] font-semibold ${priorityBadgeClasses(message.priority)}`}>
-          {priorityLabel(message.priority)}
-        </span>
+    <article className="flex gap-3.5 px-4 py-4 transition-colors hover:bg-slate-50/70 sm:px-5">
+      <div className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${classes}`} title={message.channel}>
+        <Icon className="h-[18px] w-[18px]" />
+        <span className="sr-only">{message.channel}</span>
       </div>
-
-      <p className={`mt-2.5 text-sm text-slate-700 leading-relaxed whitespace-pre-line ${!expanded && isLong ? 'line-clamp-3' : ''}`}>
-        {message.text}
-      </p>
-
-      {isLong && (
-        <button
-          type="button"
-          onClick={() => setExpanded((e) => !e)}
-          className="mt-1 text-xs font-medium text-slate-500 hover:text-slate-800 transition-colors"
-        >
-          {expanded ? 'Show less' : 'Read more'}
-        </button>
-      )}
-
-      <div className="mt-3">
-        <button
-          onClick={() => setShowReason((v) => !v)}
-          className="inline-flex items-center gap-1 rounded-full bg-sky-50 border border-sky-200 px-2.5 py-1 text-[11px] font-medium text-sky-700 hover:bg-sky-100 transition-colors"
-        >
-          <HelpCircle className="w-3 h-3" />
-          Why this priority?
-          <ChevronDown className={`w-3 h-3 transition-transform ${showReason ? 'rotate-180' : ''}`} />
-        </button>
-        {showReason && (
-          <p className="mt-2 rounded-lg bg-slate-50 border border-slate-100 px-3 py-2 text-xs text-slate-600 leading-relaxed animate-[fadeUp_0.15s_ease-out]">
-            {message.reasoning}
-          </p>
-        )}
+      <div className="min-w-0 flex-1">
+        <div className="flex items-center gap-2">
+          <h3 className="truncate font-sans text-sm font-semibold">{message.sender}</h3>
+          <span className={`chip shrink-0 ${priorityBadgeClasses(message.priority)}`}>{priorityLabel(message.priority)}</span>
+          <time className="ml-auto shrink-0 text-xs tabular-nums text-ink-muted">{formatTime(message.timestamp)}</time>
+        </div>
+        <p className={`mt-1.5 whitespace-pre-line break-words text-sm leading-relaxed text-ink-soft ${!expanded && isLong ? 'line-clamp-3' : ''}`}>
+          {message.text}
+        </p>
+        <div className="mt-2 flex flex-wrap gap-4 text-xs font-semibold">
+          <button onClick={() => setShowReason((v) => !v)} aria-expanded={showReason} className="inline-flex items-center gap-1 text-brand hover:text-brand-dark">
+            <Sparkles className="h-3.5 w-3.5" />
+            Why this priority?
+            <ChevronDown className={`h-3 w-3 transition-transform ${showReason ? 'rotate-180' : ''}`} />
+          </button>
+          {isLong && (
+            <button onClick={() => setExpanded((e) => !e)} className="text-ink-muted hover:text-ink">
+              {expanded ? 'Show less' : 'Read more'}
+            </button>
+          )}
+        </div>
+        {showReason && <p className="mt-2 rounded-lg bg-brand-tint px-3 py-2 text-sm leading-relaxed">{message.reasoning}</p>}
       </div>
     </article>
   );

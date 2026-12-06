@@ -1,26 +1,12 @@
 import { useState } from 'react';
-import {
-  Bell,
-  Check,
-  ChevronDown,
-  Clock,
-  Copy,
-  Eye,
-  Flag,
-  History,
-  MessageSquareReply,
-  Pencil,
-  Quote,
-  RotateCcw,
-} from 'lucide-react';
+import { Bell, Check, ChevronDown, Clock, Copy, History, MessageSquareReply, MessagesSquare, Pencil, RotateCcw } from 'lucide-react';
+import { AnimatePresence, motion } from 'framer-motion';
 import type { ActionCard, Priority } from '@/types';
 import { formatDateTime, priorityBadgeClasses } from '@/lib/ui';
 import { priorityLabel } from '@/data';
 import { fetchDraftReplies, planSmartReminder } from '@/lib/api';
-import { AnimatePresence, motion } from 'framer-motion';
-import { spotlightMove } from "@/components/Motion";
 
-type Tab = 'pending' | 'review';
+type Tab = 'pending' | 'review' | 'done';
 
 interface Props {
   activeCards: ActionCard[];
@@ -37,95 +23,73 @@ export function ActionPanel(props: Props) {
 
   const pending = props.activeCards.filter((c) => c.status === 'pending');
   const review = props.activeCards.filter((c) => c.status === 'needs-review');
-  const shown = tab === 'pending' ? pending : review;
+  const shown = tab === 'pending' ? pending : tab === 'review' ? review : [];
+  const tabs: { key: Tab; label: string; count: number }[] = [
+    { key: 'pending', label: 'Pending', count: pending.length },
+    { key: 'review', label: 'Needs review', count: review.length },
+    { key: 'done', label: 'Done', count: props.completedCards.length },
+  ];
 
   return (
-    <div className="rounded-2xl border border-slate-200 bg-white shadow-sm">
-      <div className="px-5 pt-4 pb-3 border-b border-slate-100">
-        <h2 className="text-sm font-semibold text-slate-900">Action Center</h2>
-        <div className="mt-3 flex gap-1.5">
-          {(
-            [
-              { key: 'pending' as Tab, label: 'Pending Actions', count: pending.length },
-              { key: 'review' as Tab, label: 'Needs Review', count: review.length },
-            ]
-          ).map((t) => (
+    <section>
+      <div className="surface p-4">
+        <h2 className="text-lg font-bold">Action center</h2>
+        <div className="mt-3 flex gap-1 rounded-lg bg-canvas p-1">
+          {tabs.map((t) => (
             <button
               key={t.key}
               onClick={() => setTab(t.key)}
-              className={`relative rounded-lg px-3 py-1.5 text-xs font-medium border transition-colors flex items-center gap-1.5 ${
-                tab === t.key ? 'text-white border-transparent' : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
+              aria-pressed={tab === t.key}
+              className={`flex-1 whitespace-nowrap rounded-md px-2 py-1.5 text-xs font-semibold transition-colors ${
+                tab === t.key ? 'bg-white text-ink shadow-sm' : 'text-ink-muted hover:text-ink'
               }`}
             >
-              {tab === t.key && (
-                <motion.span
-                  layoutId="tab-pill"
-                  className="absolute inset-0 rounded-lg bg-slate-900"
-                  transition={{ type: 'spring', stiffness: 420, damping: 34 }}
-                />
-              )}
-              <span className="relative z-10">{t.label}</span>
-              {t.key === 'review' && t.count > 0 && (
-                <span className="relative z-10 rounded-full px-1.5 text-[10px] leading-4 font-semibold bg-amber-400 text-amber-950">
-                  {t.count}
-                </span>
-              )}
+              {t.label}
+              <span className={`ml-1.5 tabular-nums ${t.key === 'review' && t.count > 0 ? 'rounded-full bg-marker px-1.5 text-ink' : 'text-ink-muted'}`}>
+                {t.count}
+              </span>
             </button>
           ))}
         </div>
       </div>
 
-      <div className="p-4 space-y-3 max-h-[calc(100vh-220px)] overflow-y-auto">
-        {shown.length === 0 && (
-          <p className="text-sm text-slate-400 text-center py-10">
-            {tab === 'pending' ? 'Nothing pending. Nice work!' : 'Nothing needs your review.'}
+      <div className="mt-3 space-y-3 lg:max-h-[720px] lg:overflow-y-auto">
+        {tab !== 'done' && shown.length === 0 && (
+          <p className="surface px-4 py-10 text-center text-sm text-ink-muted">
+            {tab === 'pending' ? 'Nothing pending. New commitments will show up here.' : 'No unclear deadlines to check.'}
           </p>
         )}
-        <AnimatePresence mode="popLayout" initial={false}>
-          {shown.map((c, i) => (
-            <motion.div
-              key={c.id}
-              layout
-              initial={{ opacity: 0, y: 18, scale: 0.97 }}
-              animate={{
-                opacity: 1, y: 0, scale: 1,
-                transition: { type: 'spring', stiffness: 340, damping: 30, delay: Math.min(i, 6) * 0.05 },
-              }}
-              exit={{ opacity: 0, x: 96, scale: 0.94, transition: { duration: 0.28 } }}
-              transition={{ type: 'spring', stiffness: 340, damping: 34 }}
-            >
-              <ActionCardView card={c} {...props} />
-            </motion.div>
-          ))}
-        </AnimatePresence>
-
-        {tab === 'pending' && props.completedCards.length > 0 && (
-          <div className="pt-2">
-            <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-400 mb-2">Completed</div>
-            <div className="space-y-2">
-              {props.completedCards.map((c) => (
-                <div
-                  key={c.id}
-                  className="rounded-xl border border-emerald-100 bg-emerald-50/60 px-4 py-3 flex items-center justify-between gap-3 animate-[fadeUp_0.25s_ease-out]"
-                >
-                  <div className="min-w-0">
-                    <div className="text-sm font-medium text-slate-700 line-through truncate">{c.title}</div>
-                    <div className="text-[11px] text-slate-400 mt-0.5">Completed · {c.deadline}</div>
-                  </div>
-                  <button
-                    onClick={() => props.onReopen(c.id)}
-                    className="shrink-0 inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-50 transition-colors"
-                  >
-                    <RotateCcw className="w-3 h-3" />
-                    Reopen
-                  </button>
-                </div>
-              ))}
-            </div>
-          </div>
+        {tab !== 'done' && (
+          <AnimatePresence mode="popLayout" initial={false}>
+            {shown.map((c) => (
+              <motion.div key={c.id} layout initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, x: 48 }}>
+                <ActionCardView card={c} {...props} />
+              </motion.div>
+            ))}
+          </AnimatePresence>
         )}
+
+        {tab === 'done' && props.completedCards.length === 0 && (
+          <p className="surface px-4 py-10 text-center text-sm text-ink-muted">Completed actions will be listed here.</p>
+        )}
+        {tab === 'done' &&
+          props.completedCards.map((c) => (
+            <div key={c.id} className="surface flex items-center gap-3 px-4 py-3">
+              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-done-tint text-done">
+                <Check className="h-4 w-4" />
+              </span>
+              <div className="min-w-0 flex-1">
+                <div className="truncate text-sm font-semibold text-ink-muted line-through">{c.title}</div>
+                <div className="text-xs text-ink-muted">{c.deadline}</div>
+              </div>
+              <button onClick={() => props.onReopen(c.id)} className="btn btn-sm btn-secondary">
+                <RotateCcw className="h-3.5 w-3.5" />
+                Reopen
+              </button>
+            </div>
+          ))}
       </div>
-    </div>
+    </section>
   );
 }
 
@@ -214,121 +178,56 @@ function ActionCardView({
   }
 
   return (
-    <article
-      onMouseMove={spotlightMove}
-      className={`spot rounded-xl border p-4 transition-shadow hover:shadow-md ${
-        isReview
-          ? 'border-amber-300 bg-amber-50/40'
-          : card.priority === 'urgent'
-            ? 'urgent-pulse bg-white'
-            : 'border-slate-200 bg-white'
-      }`}
-    >
+    <article className={`surface p-4 ${isReview ? 'border-amber-300' : ''}`}>
       <div className="flex items-start justify-between gap-3">
-        <h3 className="text-sm font-semibold text-slate-900 leading-snug">{card.title}</h3>
-        <span className={`shrink-0 rounded-full border px-2.5 py-1 text-[11px] font-semibold ${priorityBadgeClasses(card.priority)}`}>
-          {priorityLabel(card.priority)}
-        </span>
+        <h3 className="text-base font-semibold leading-snug">{card.title}</h3>
+        <span className={`chip shrink-0 ${priorityBadgeClasses(card.priority)}`}>{priorityLabel(card.priority)}</span>
+      </div>
+      <div className="mt-1.5 flex items-center gap-1.5 text-sm text-ink-muted">
+        <Clock className="h-4 w-4" />
+        Due <span className="font-semibold text-ink">{card.deadline}</span>
       </div>
 
-      <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-500">
-        <span className="inline-flex items-center gap-1">
-          <Clock className="w-3.5 h-3.5" />
-          Deadline: <span className="font-medium text-slate-700">{card.deadline}</span>
-        </span>
-        <span className={`inline-flex items-center gap-1 font-medium ${isReview ? 'text-amber-600' : 'text-sky-600'}`}>
-          {isReview ? <Flag className="w-3.5 h-3.5" /> : <Check className="w-3.5 h-3.5" />}
-          {isReview ? 'Needs Review' : 'Pending'}
-        </span>
-      </div>
-
-      <div className="mt-3 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2.5">
-        <div className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wide text-slate-400">
-          <Quote className="w-3 h-3" />
-          Evidence — {card.evidence.source}
-        </div>
-        <p className="mt-1 text-xs text-slate-700 italic leading-relaxed">“{card.evidence.quote}”</p>
-      </div>
+      <figure className="mt-3">
+        <blockquote className="text-sm leading-7">
+          <span className="evidence-mark">“{card.evidence.quote}”</span>
+        </blockquote>
+        <figcaption className="mt-1 text-xs text-ink-muted">From {card.evidence.source}</figcaption>
+      </figure>
 
       {isReview && (
-        <div className="mt-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2.5">
-          <div className="text-[11px] font-semibold text-amber-800">Conflicting dates detected</div>
+        <div className="mt-3 rounded-lg bg-important-tint p-3">
+          <div className="text-sm font-semibold text-important">This deadline needs your confirmation</div>
           {resolving ? (
-            <div className="mt-2 flex flex-col gap-2">
-              <input
-                value={newDeadline}
-                onChange={(e) => setNewDeadline(e.target.value)}
-                placeholder="e.g. Wed, 2:00 PM"
-                className="rounded-lg border border-amber-300 bg-white px-2.5 py-1.5 text-xs focus:outline-none focus:ring-2 focus:ring-amber-300"
-              />
-              <div className="flex gap-2">
-                <button
-                  onClick={() => {
-                    if (newDeadline.trim()) {
-                      onResolve(card.id, card.priority, newDeadline.trim());
-                      setResolving(false);
-                    }
-                  }}
-                  className="rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-medium text-white hover:bg-slate-700 transition-colors"
-                >
-                  Confirm deadline
-                </button>
-                <button
-                  onClick={() => setResolving(false)}
-                  className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-50 transition-colors"
-                >
-                  Cancel
-                </button>
-              </div>
-            </div>
-          ) : (
-            <button
-              onClick={() => setResolving(true)}
-              className="mt-2 rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-medium text-white hover:bg-slate-700 transition-colors"
+            <form
+              className="mt-2 flex flex-wrap gap-2"
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (newDeadline.trim()) {
+                  onResolve(card.id, card.priority, newDeadline.trim());
+                  setResolving(false);
+                }
+              }}
             >
-              Resolve deadline
-            </button>
+              <input autoFocus value={newDeadline} onChange={(e) => setNewDeadline(e.target.value)} placeholder="e.g. Wed, 2:00 PM" aria-label="Confirmed deadline" className="field" />
+              <button type="submit" disabled={!newDeadline.trim()} className="btn btn-sm btn-primary">Confirm deadline</button>
+              <button type="button" onClick={() => setResolving(false)} className="btn btn-sm btn-secondary">Cancel</button>
+            </form>
+          ) : (
+            <button onClick={() => setResolving(true)} className="btn btn-sm btn-primary mt-2">Set the deadline</button>
           )}
         </div>
       )}
 
-      <div className="mt-3">
-        <button
-          onClick={() => setHistoryOpen((v) => !v)}
-          className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-500 hover:text-slate-700 transition-colors"
-        >
-          <History className="w-3.5 h-3.5" />
-          Update History ({card.history.length})
-          <ChevronDown className={`w-3 h-3 transition-transform ${historyOpen ? 'rotate-180' : ''}`} />
-        </button>
-        {historyOpen && (
-          <ul className="mt-2 space-y-1.5 border-l-2 border-slate-200 pl-3 animate-[fadeUp_0.15s_ease-out]">
-            {[...card.history].reverse().map((h, i) => (
-              <li key={i} className="text-[11px] text-slate-500 leading-relaxed">
-                <span className="font-medium text-slate-600">{formatDateTime(h.timestamp)}</span> — {h.entry}
-              </li>
-            ))}
-          </ul>
-        )}
-      </div>
-
       {editing && (
-        <div className="mt-3 rounded-lg border border-slate-200 bg-slate-50 p-3 space-y-2 animate-[fadeUp_0.15s_ease-out]">
-          <label className="block text-[11px] font-medium text-slate-500">
+        <div className="mt-3 space-y-2 rounded-lg bg-canvas p-3">
+          <label className="block text-xs font-semibold text-ink-muted">
             Title
-            <input
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-              className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-slate-300"
-            />
+            <input value={title} onChange={(e) => setTitle(e.target.value)} className="field mt-1" />
           </label>
-          <label className="block text-[11px] font-medium text-slate-500">
+          <label className="block text-xs font-semibold text-ink-muted">
             Deadline
-            <input
-              value={deadline}
-              onChange={(e) => setDeadline(e.target.value)}
-              className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-slate-300"
-            />
+            <input value={deadline} onChange={(e) => setDeadline(e.target.value)} className="field mt-1" />
           </label>
           <div className="flex gap-2">
             <button
@@ -336,45 +235,31 @@ function ActionCardView({
                 onEdit(card.id, title.trim() || card.title, deadline.trim() || card.deadline);
                 setEditing(false);
               }}
-              className="rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-medium text-white hover:bg-slate-700 transition-colors"
+              className="btn btn-sm btn-primary"
             >
-              Save
+              Save changes
             </button>
-            <button
-              onClick={() => {
-                setTitle(card.title);
-                setDeadline(card.deadline);
-                setEditing(false);
-              }}
-              className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-50 transition-colors"
-            >
-              Cancel
-            </button>
+            <button onClick={() => setEditing(false)} className="btn btn-sm btn-secondary">Cancel</button>
           </div>
         </div>
       )}
 
       {activeTool === 'reply' && (
-        <div className="mt-3 rounded-lg border border-indigo-100 bg-indigo-50/60 p-3 space-y-2 animate-[fadeUp_0.15s_ease-out]">
-          <div className="text-[11px] font-semibold text-indigo-950">Suggested Reply Options</div>
+        <div className="mt-3 space-y-2 rounded-lg bg-brand-tint p-3">
+          <div className="text-sm font-semibold">Suggested replies</div>
           {toolLoading ? (
-            <p className="text-xs text-indigo-600">Drafting responses...</p>
+            <div className="skeleton h-16" aria-label="Drafting replies" />
           ) : (
             drafts.map((d, idx) => (
-              <div key={idx} className="rounded-lg border border-indigo-100 bg-white p-2.5 text-xs">
-                <div className="flex items-center justify-between mb-1">
-                  <span className="font-semibold uppercase tracking-wide text-[10px] text-indigo-600">
-                    {d.option_type.replace('_', ' ')}
-                  </span>
-                  <button
-                    onClick={() => copyDraft(d.draft_text, idx)}
-                    className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-600 hover:text-indigo-600"
-                  >
-                    <Copy className="w-3 h-3" />
-                    {copiedIdx === idx ? 'Copied!' : 'Copy'}
+              <div key={idx} className="rounded-lg bg-white p-3">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-semibold capitalize text-brand">{d.option_type.replace(/_/g, ' ')}</span>
+                  <button onClick={() => copyDraft(d.draft_text, idx)} className="inline-flex items-center gap-1 text-xs font-semibold text-ink-muted hover:text-brand">
+                    <Copy className="h-3.5 w-3.5" />
+                    {copiedIdx === idx ? 'Copied' : 'Copy'}
                   </button>
                 </div>
-                <p className="text-slate-700 leading-relaxed">{d.draft_text}</p>
+                <p className="mt-1 text-sm leading-relaxed text-ink-soft">{d.draft_text}</p>
               </div>
             ))
           )}
@@ -382,71 +267,57 @@ function ActionCardView({
       )}
 
       {activeTool === 'reminder' && (
-        <div className="mt-3 rounded-lg border border-sky-100 bg-sky-50/60 p-3 text-xs space-y-1 animate-[fadeUp_0.15s_ease-out]">
-          <div className="font-semibold text-sky-950">Smart Reminder Plan</div>
+        <div className="mt-3 rounded-lg bg-brand-tint p-3 text-sm">
+          <div className="font-semibold">Reminder plan</div>
           {toolLoading || !reminder ? (
-            <p className="text-sky-600">Calculating optimal reminder...</p>
+            <div className="skeleton mt-2 h-12" aria-label="Planning reminder" />
           ) : (
             <>
-              <div className="text-slate-800">
-                <span className="font-medium">When:</span> {reminder.reminder_time} ({reminder.reminder_type})
-              </div>
-              <div className="text-slate-700">
-                <span className="font-medium">Alert:</span> “{reminder.reminder_message}”
-              </div>
-              <div className="text-[11px] text-slate-500">
-                Reason: {reminder.reason_for_timing} · Priority: {reminder.priority_level}
-              </div>
+              <p className="mt-1">{reminder.reminder_time} ({reminder.reminder_type})</p>
+              <p className="mt-1 text-ink-soft">“{reminder.reminder_message}”</p>
+              <p className="mt-1 text-xs text-ink-muted">{reminder.reason_for_timing}. Priority: {reminder.priority_level}.</p>
             </>
           )}
         </div>
       )}
 
-      <div className="mt-3 flex flex-wrap gap-2 border-t border-slate-100 pt-3">
-        <button
-          onClick={() => onComplete(card)}
-          className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-2.5 py-1.5 text-xs font-medium text-white hover:bg-emerald-500 transition-colors"
-        >
-          <Check className="w-3.5 h-3.5" />
-          Mark Complete
+      <div className="mt-3 flex flex-wrap items-center gap-1.5 border-t border-line pt-3">
+        <button onClick={() => onComplete(card)} className="btn btn-sm btn-primary">
+          <Check className="h-3.5 w-3.5" />
+          Mark complete
         </button>
-        <button
-          onClick={handleToggleReply}
-          className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-colors ${
-            activeTool === 'reply'
-              ? 'border-indigo-300 bg-indigo-50 text-indigo-700'
-              : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
-          }`}
-        >
-          <MessageSquareReply className="w-3.5 h-3.5" />
-          Draft Reply
+        <button onClick={handleToggleReply} aria-expanded={activeTool === 'reply'} className="btn btn-sm btn-secondary">
+          <MessageSquareReply className="h-3.5 w-3.5" />
+          Draft reply
         </button>
-        <button
-          onClick={handleToggleReminder}
-          className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-colors ${
-            activeTool === 'reminder'
-              ? 'border-sky-300 bg-sky-50 text-sky-700'
-              : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
-          }`}
-        >
-          <Bell className="w-3.5 h-3.5" />
-          Reminder
-        </button>
-        <button
-          onClick={() => setEditing((v) => !v)}
-          className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-50 transition-colors"
-        >
-          <Pencil className="w-3.5 h-3.5" />
-          Edit
-        </button>
-        <button
-          onClick={() => onViewThread(card.threadId)}
-          className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-50 transition-colors"
-        >
-          <Eye className="w-3.5 h-3.5" />
-          View Thread
-        </button>
+        <div className="ml-auto flex">
+          {[
+            { label: 'Plan reminder', icon: Bell, run: handleToggleReminder },
+            { label: 'Edit', icon: Pencil, run: () => { setTitle(card.title); setDeadline(card.deadline); setEditing((v) => !v); } },
+            { label: 'View thread', icon: MessagesSquare, run: () => onViewThread(card.threadId) },
+          ].map(({ label, icon: Icon, run }) => (
+            <button key={label} onClick={run} aria-label={label} title={label} className="btn btn-quiet px-2 py-1.5">
+              <Icon className="h-4 w-4" />
+            </button>
+          ))}
+        </div>
       </div>
+
+      <button onClick={() => setHistoryOpen((v) => !v)} aria-expanded={historyOpen} className="mt-2 inline-flex items-center gap-1 text-xs font-semibold text-ink-muted hover:text-ink">
+        <History className="h-3.5 w-3.5" />
+        History ({card.history.length})
+        <ChevronDown className={`h-3 w-3 transition-transform ${historyOpen ? 'rotate-180' : ''}`} />
+      </button>
+      {historyOpen && (
+        <ul className="mt-2 space-y-2 border-l-2 border-line pl-3">
+          {[...card.history].reverse().map((h, i) => (
+            <li key={i} className="text-xs leading-relaxed text-ink-soft">
+              <span className="block font-semibold text-ink-muted">{formatDateTime(h.timestamp)}</span>
+              {h.entry}
+            </li>
+          ))}
+        </ul>
+      )}
     </article>
   );
 }
