@@ -70,19 +70,19 @@ interface RedactionResult {
 }
 
 const panelClass =
-  'rise mt-6 overflow-hidden rounded-2xl border border-[#eae9ef] bg-white shadow-[0_3px_14px_rgba(35,29,70,0.025)]';
+  'rise mt-4 rounded-2xl border border-[#eae9ef] bg-white shadow-[0_3px_14px_rgba(35,29,70,0.025)]';
 
 const headingClass =
   'text-[15px] font-semibold tracking-[-0.3px] text-[#292735]';
 
 const descriptionClass =
-  'mt-1 text-xs leading-relaxed text-[#92909d]';
+  'mt-0.5 text-xs leading-relaxed text-[#92909d]';
 
 const primaryButton =
-  'inline-flex items-center justify-center gap-2 rounded-xl bg-[#7565c9] px-4 py-2.5 text-xs font-semibold text-white shadow-[0_3px_10px_rgba(117,101,201,0.16)] transition-all duration-200 hover:-translate-y-0.5 hover:bg-[#6655ba] hover:shadow-[0_5px_14px_rgba(117,101,201,0.23)] disabled:pointer-events-none disabled:opacity-50';
+  'inline-flex items-center justify-center gap-2 rounded-xl bg-[#7565c9] px-3.5 py-2 text-xs font-semibold text-white shadow-[0_3px_10px_rgba(117,101,201,0.16)] transition-all duration-200 hover:-translate-y-0.5 hover:bg-[#6655ba] hover:shadow-[0_5px_14px_rgba(117,101,201,0.23)] disabled:pointer-events-none disabled:opacity-50';
 
 const secondaryButton =
-  'inline-flex items-center justify-center gap-2 rounded-xl border border-[#e9e7ef] bg-white px-4 py-2.5 text-xs font-semibold text-[#666373] transition-all duration-200 hover:border-[#d5cfee] hover:bg-[#faf9ff] hover:text-[#7565c9] disabled:pointer-events-none disabled:opacity-50';
+  'inline-flex items-center justify-center gap-2 rounded-xl border border-[#e9e7ef] bg-white px-3.5 py-2 text-xs font-semibold text-[#666373] transition-all duration-200 hover:border-[#d5cfee] hover:bg-[#faf9ff] hover:text-[#7565c9] disabled:pointer-events-none disabled:opacity-50';
 
 const SectionHeading = ({
   icon: Icon,
@@ -95,12 +95,12 @@ const SectionHeading = ({
   title: string;
   description: string;
 }) => (
-  <div className="flex items-start gap-3">
-    <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#f2efff] text-[#7565c9]">
-      <Icon size={19} strokeWidth={1.8} />
+  <div className="flex items-start gap-2.5">
+    <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#f2efff] text-[#7565c9]">
+      <Icon size={18} strokeWidth={1.8} />
     </div>
     <div className="min-w-0">
-      <div className="mb-1 text-[9px] font-bold uppercase tracking-[1.5px] text-[#9992bd]">
+      <div className="mb-0.5 text-[9px] font-bold uppercase tracking-[1.5px] text-[#9992bd]">
         {eyebrow}
       </div>
       <h2 className={headingClass}>{title}</h2>
@@ -116,8 +116,8 @@ const EmptyState = ({
   icon: typeof InboxIcon;
   message: string;
 }) => (
-  <div className="flex min-h-[100px] flex-col items-center justify-center rounded-xl border border-dashed border-[#e9e7ef] bg-[#fcfbfd] px-4 py-5 text-center">
-    <Icon size={19} className="mb-2 text-[#b8b4c5]" strokeWidth={1.7} />
+  <div className="flex min-h-[76px] flex-col items-center justify-center rounded-xl border border-dashed border-[#e9e7ef] bg-[#fcfbfd] px-3 py-3.5 text-center">
+    <Icon size={17} className="mb-1.5 text-[#b8b4c5]" strokeWidth={1.7} />
     <p className="text-xs text-[#9693a0]">{message}</p>
   </div>
 );
@@ -132,22 +132,44 @@ export const DailyBriefingBanner: React.FC<ExtrasProps> = ({
   const [open, setOpen] = useState(false);
 
   const buildLocalBriefing = (): DailyBriefing => {
-    const urgentMsgs = messages
-      .filter((m) => m.priority === 'urgent')
-      .map((m) => `${m.sender}: ${m.text.slice(0, 75)}...`);
+    const getPriority = (m: Message) =>
+      m.priority || (m as unknown as { category?: string }).category || 'general';
 
-    const pendingCards = cards
-      .filter((c) => c.status === 'pending')
+    const urgentMsgs = messages
+      .filter((m) => getPriority(m) === 'urgent')
+      .map(
+        (m) => `${m.sender}: ${m.text.slice(0, 75)}${m.text.length > 75 ? '...' : ''}`
+      );
+
+    const activePending = cards.filter((c) => c.status === 'pending');
+
+    const dueTodayList = activePending
+      .filter((c) => /today|tonight|eod|\d+\s*(am|pm)/i.test(c.deadline || ''))
+      .map((c) => `${c.title} (${c.deadline})`);
+
+    const dueTomorrowList = activePending
+      .filter((c) => /tomorrow/i.test(c.deadline || ''))
       .map((c) => `${c.title} (${c.deadline})`);
 
     const reviewCards = cards
       .filter((c) => c.status === 'needs-review')
-      .map((c) => `Review: ${c.title} (${c.deadline})`);
+      .map((c) => `Review: ${c.title}${c.deadline ? ` (${c.deadline})` : ''}`);
+
+    const otherPending = activePending
+      .filter((c) => !c.deadline)
+      .map((c) => c.title);
 
     return {
-      top_three_priorities: [...urgentMsgs, ...pendingCards].slice(0, 3),
-      due_today: pendingCards.slice(0, 3),
-      due_tomorrow: [],
+      top_three_priorities: [...urgentMsgs, ...otherPending, ...dueTodayList].slice(
+        0,
+        3
+      ),
+      due_today: dueTodayList.length
+        ? dueTodayList
+        : activePending
+            .slice(0, 2)
+            .map((c) => `${c.title}${c.deadline ? ` (${c.deadline})` : ''}`),
+      due_tomorrow: dueTomorrowList,
       awaiting_user_response: reviewCards,
       waiting_on_others: [],
     };
@@ -217,8 +239,8 @@ export const DailyBriefingBanner: React.FC<ExtrasProps> = ({
   ];
 
   return (
-    <section className={`${panelClass} mt-5`}>
-      <div className="flex flex-wrap items-center justify-between gap-4 p-5 sm:p-6">
+    <section className={panelClass}>
+      <div className="flex flex-wrap items-center justify-between gap-3 p-4 sm:p-5">
         <SectionHeading
           icon={Sparkles}
           eyebrow="AI intelligence"
@@ -245,20 +267,20 @@ export const DailyBriefingBanner: React.FC<ExtrasProps> = ({
       </div>
 
       {open && (
-        <div className="border-t border-[#f0eff3] bg-[#fcfbfd] p-5 sm:p-6">
+        <div className="border-t border-[#f0eff3] bg-[#fcfbfd] p-4 sm:p-5">
           {loading && (
             <div
-              className="grid grid-cols-1 gap-3 md:grid-cols-3"
+              className="grid grid-cols-1 gap-2.5 md:grid-cols-3"
               aria-label="Synthesizing daily brief"
             >
               {[0, 1, 2].map((n) => (
-                <div key={n} className="skeleton h-36 rounded-xl" />
+                <div key={n} className="skeleton h-28 rounded-xl" />
               ))}
             </div>
           )}
 
           {briefing && !loading && (
-            <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
+            <div className="grid grid-cols-1 gap-2.5 md:grid-cols-3">
               {briefingGroups.map((group, index) => {
                 const Icon = group.icon;
 
@@ -266,30 +288,30 @@ export const DailyBriefingBanner: React.FC<ExtrasProps> = ({
                   <div
                     key={group.title}
                     style={{ animationDelay: `${index * 90}ms` }}
-                    className={`rise rounded-xl border ${group.border} bg-white p-4`}
+                    className={`rise rounded-xl border ${group.border} bg-white p-3`}
                   >
-                    <div className="mb-4 flex items-start gap-3">
+                    <div className="mb-2.5 flex items-start gap-2.5">
                       <div
-                        className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg ${group.iconBg} ${group.color}`}
+                        className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${group.iconBg} ${group.color}`}
                       >
-                        <Icon size={17} />
+                        <Icon size={16} />
                       </div>
                       <div>
                         <h3 className="text-xs font-semibold text-[#343240]">
                           {group.title}
                         </h3>
-                        <p className="mt-1 text-[10px] text-[#a09daa]">
+                        <p className="mt-0.5 text-[10px] text-[#a09daa]">
                           {group.subtitle}
                         </p>
                       </div>
                     </div>
 
                     {group.items.length === 0 ? (
-                      <p className="rounded-lg bg-[#faf9fc] px-3 py-3 text-xs text-[#9b98a5]">
+                      <p className="rounded-lg bg-[#faf9fc] px-2.5 py-2 text-xs text-[#9b98a5]">
                         {group.empty}
                       </p>
                     ) : (
-                      <ul className="space-y-2">
+                      <ul className="space-y-1.5">
                         {group.items.map((item, i) => (
                           <li
                             key={i}
@@ -304,7 +326,7 @@ export const DailyBriefingBanner: React.FC<ExtrasProps> = ({
                       </ul>
                     )}
 
-                    <div className="mt-4 border-t border-[#f2f0f4] pt-3 text-[10px] font-medium text-[#aaa7b2]">
+                    <div className="mt-2.5 border-t border-[#f2f0f4] pt-2 text-[10px] font-medium text-[#aaa7b2]">
                       {group.items.length} item
                       {group.items.length === 1 ? '' : 's'}
                     </div>
@@ -327,18 +349,25 @@ export const MasterTimelinePanel: React.FC<ExtrasProps> = ({
   const [loading, setLoading] = useState(false);
 
   const buildLocalTimeline = (): TimelineItem[] =>
-    cards.map((c) => ({
-      event_or_task: c.title,
-      date_time: c.deadline,
-      item_type: c.status === 'completed' ? 'Completed' : 'Deadline',
-      owner: c.evidence.source || 'You',
-      confidence: c.status === 'needs-review' ? 'Low (Ambiguous)' : 'High',
-      has_conflict: c.status === 'needs-review',
-      conflict_note:
-        c.status === 'needs-review'
-          ? 'Conflicting dates detected in message thread'
-          : '',
-    }));
+    cards
+      .filter((c) => Boolean(c.deadline && c.deadline.trim()))
+      .map((c) => ({
+        event_or_task: c.title,
+        date_time: c.deadline || '',
+        item_type:
+          c.status === 'completed'
+            ? 'Completed'
+            : c.status === 'needs-review'
+              ? 'Needs Review'
+              : 'Deadline',
+        owner: c.evidence?.source || 'Unassigned',
+        confidence: c.status === 'needs-review' ? 'Low (Ambiguous)' : 'High',
+        has_conflict: c.status === 'needs-review',
+        conflict_note:
+          c.status === 'needs-review'
+            ? 'Conflicting dates detected in message thread'
+            : '',
+      }));
 
   const load = async () => {
     setLoading(true);
@@ -348,9 +377,7 @@ export const MasterTimelinePanel: React.FC<ExtrasProps> = ({
         const res = await fetchConsolidatedTimeline();
         const timeline = res.timeline as TimelineItem[] | undefined;
 
-        setItems(
-          timeline?.length ? timeline : buildLocalTimeline()
-        );
+        setItems(timeline?.length ? timeline : buildLocalTimeline());
       } else {
         setItems(buildLocalTimeline());
       }
@@ -363,7 +390,7 @@ export const MasterTimelinePanel: React.FC<ExtrasProps> = ({
 
   return (
     <section className={panelClass}>
-      <div className="flex flex-wrap items-center justify-between gap-4 p-5 sm:p-6">
+      <div className="flex flex-wrap items-center justify-between gap-3 p-4 sm:p-5">
         <SectionHeading
           icon={CalendarDays}
           eyebrow="Schedule intelligence"
@@ -371,41 +398,34 @@ export const MasterTimelinePanel: React.FC<ExtrasProps> = ({
           description="Your dates, meetings and deadlines in one chronological view."
         />
 
-        <button
-          onClick={load}
-          disabled={loading}
-          className={primaryButton}
-        >
-          <RefreshCw
-            size={14}
-            className={loading ? 'animate-spin' : ''}
-          />
+        <button onClick={load} disabled={loading} className={primaryButton}>
+          <RefreshCw size={14} className={loading ? 'animate-spin' : ''} />
           {loading ? 'Extracting...' : 'Refresh timeline'}
         </button>
       </div>
 
-      <div className="border-t border-[#f0eff3] p-5 sm:p-6">
+      <div className="border-t border-[#f0eff3] p-4 sm:p-5">
         {items.length === 0 ? (
           <EmptyState
             icon={CalendarDays}
             message='Select "Refresh timeline" to extract dates and deadlines from your messages.'
           />
         ) : (
-          <div className="relative space-y-3">
-            <div className="absolute bottom-5 left-[17px] top-5 w-px bg-[#e9e6f2]" />
+          <div className="relative space-y-2">
+            <div className="absolute bottom-4 left-[15px] top-4 w-px bg-[#e9e6f2]" />
 
             {items.map((item, idx) => (
               <div
                 key={idx}
                 style={{ animationDelay: `${idx * 70}ms` }}
-                className={`rise relative flex gap-3 rounded-xl border p-4 transition-colors ${
+                className={`rise relative flex gap-2.5 rounded-xl border p-3 transition-colors ${
                   item.has_conflict
                     ? 'border-amber-200 bg-[#fffcf5]'
                     : 'border-[#eeedf2] bg-white hover:border-[#ddd8ee]'
                 }`}
               >
                 <div
-                  className={`relative z-10 flex h-9 w-9 shrink-0 items-center justify-center rounded-full ${
+                  className={`relative z-10 flex h-8 w-8 shrink-0 items-center justify-center rounded-full ${
                     item.has_conflict
                       ? 'bg-amber-100 text-amber-600'
                       : item.item_type === 'Completed'
@@ -414,33 +434,33 @@ export const MasterTimelinePanel: React.FC<ExtrasProps> = ({
                   }`}
                 >
                   {item.has_conflict ? (
-                    <AlertTriangle size={16} />
+                    <AlertTriangle size={15} />
                   ) : item.item_type === 'Completed' ? (
-                    <CheckCircle2 size={16} />
+                    <CheckCircle2 size={15} />
                   ) : (
-                    <Clock3 size={16} />
+                    <Clock3 size={15} />
                   )}
                 </div>
 
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-start justify-between gap-2">
-                    <h3 className="text-sm font-semibold leading-snug text-[#343240]">
+                    <h3 className="text-xs font-semibold leading-snug text-[#343240]">
                       {item.event_or_task}
                     </h3>
 
-                    <span className="rounded-lg border border-[#eae7f4] bg-[#f8f6ff] px-2.5 py-1 text-[10px] font-semibold text-[#7565c9]">
+                    <span className="rounded-lg border border-[#eae7f4] bg-[#f8f6ff] px-2 py-0.5 text-[10px] font-semibold text-[#7565c9]">
                       {item.date_time || 'Date unspecified'}
                     </span>
                   </div>
 
-                  <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-[10px] text-[#9996a2]">
+                  <div className="mt-1.5 flex flex-wrap gap-x-3 gap-y-1 text-[10px] text-[#9996a2]">
                     <span>{item.item_type}</span>
                     <span>Owner: {item.owner}</span>
                     <span>Confidence: {item.confidence}</span>
                   </div>
 
                   {item.has_conflict && (
-                    <div className="mt-3 flex items-start gap-2 rounded-lg bg-amber-50 px-3 py-2 text-[11px] leading-relaxed text-amber-800">
+                    <div className="mt-2 flex items-start gap-1.5 rounded-lg bg-amber-50 px-2.5 py-1.5 text-[11px] leading-relaxed text-amber-800">
                       <AlertTriangle size={13} className="mt-0.5 shrink-0" />
                       <span>{item.conflict_note}</span>
                     </div>
@@ -452,7 +472,7 @@ export const MasterTimelinePanel: React.FC<ExtrasProps> = ({
         )}
 
         {items.length > 0 && (
-          <div className="mt-4 flex items-center gap-2 border-t border-[#f0eff3] pt-4 text-[10px] text-[#a09daa]">
+          <div className="mt-3 flex items-center gap-1.5 border-t border-[#f0eff3] pt-2.5 text-[10px] text-[#a09daa]">
             <CircleDot size={12} />
             {items.length} timeline item{items.length === 1 ? '' : 's'} extracted
           </div>
@@ -471,22 +491,42 @@ export const TeamCommitmentsPanel: React.FC<ExtrasProps> = ({
   const [loading, setLoading] = useState(false);
 
   const buildLocalTeam = () => {
-    const localBoard: TeamBoardItem[] = cards.map((c) => ({
-      task: c.title,
-      owner: c.evidence.source || 'You',
-      deadline: c.deadline,
-      blocker:
-        c.status === 'needs-review'
-          ? 'Conflicting date needs confirmation'
-          : 'None',
-    }));
+    const promiseRegex =
+      /\b(i'?ll|i will|let me|i can|i am taking|i'm taking|will send|will share|will submit)\b/i;
 
-    const localCommitments: CommitmentItem[] = cards.map((c) => ({
-      description: c.title,
-      person_responsible: 'You',
-      status: c.status === 'completed' ? 'Completed' : 'Active',
-      deadline: c.deadline,
-    }));
+    const localBoard: TeamBoardItem[] = cards
+      .filter((c) => {
+        const src = (c.evidence?.source || '').toLowerCase();
+        return (
+          c.status === 'needs-review' ||
+          (src && src !== 'you' && !promiseRegex.test(c.title))
+        );
+      })
+      .map((c) => ({
+        task: c.title,
+        owner: c.evidence?.source || 'Team',
+        deadline: c.deadline || 'TBD',
+        blocker:
+          c.status === 'needs-review'
+            ? 'Conflicting date needs confirmation'
+            : 'None',
+      }));
+
+    const localCommitments: CommitmentItem[] = cards
+      .filter((c) => {
+        const src = (c.evidence?.source || '').toLowerCase();
+        return (
+          promiseRegex.test(c.title) ||
+          promiseRegex.test(c.evidence?.quote || '') ||
+          src === 'you'
+        );
+      })
+      .map((c) => ({
+        description: c.title,
+        person_responsible: c.evidence?.source || 'You',
+        status: c.status === 'completed' ? 'Completed' : 'Active',
+        deadline: c.deadline || 'Unspecified',
+      }));
 
     return { localBoard, localCommitments };
   };
@@ -507,14 +547,9 @@ export const TeamCommitmentsPanel: React.FC<ExtrasProps> = ({
           | CommitmentItem[]
           | undefined;
 
-        setBoard(
-          boardItems?.length ? boardItems : fallback.localBoard
-        );
-
+        setBoard(boardItems?.length ? boardItems : fallback.localBoard);
         setCommitments(
-          commitmentItems?.length
-            ? commitmentItems
-            : fallback.localCommitments
+          commitmentItems?.length ? commitmentItems : fallback.localCommitments
         );
       } else {
         const fallback = buildLocalTeam();
@@ -532,7 +567,7 @@ export const TeamCommitmentsPanel: React.FC<ExtrasProps> = ({
 
   return (
     <section className={panelClass}>
-      <div className="flex flex-wrap items-center justify-between gap-4 p-5 sm:p-6">
+      <div className="flex flex-wrap items-center justify-between gap-3 p-4 sm:p-5">
         <SectionHeading
           icon={Users}
           eyebrow="Collaboration intelligence"
@@ -540,32 +575,25 @@ export const TeamCommitmentsPanel: React.FC<ExtrasProps> = ({
           description="Track shared tasks, responsibilities and promises across conversations."
         />
 
-        <button
-          onClick={load}
-          disabled={loading}
-          className={primaryButton}
-        >
-          <ScanSearch
-            size={14}
-            className={loading ? 'animate-pulse' : ''}
-          />
+        <button onClick={load} disabled={loading} className={primaryButton}>
+          <ScanSearch size={14} className={loading ? 'animate-pulse' : ''} />
           {loading ? 'Scanning...' : 'Scan team'}
         </button>
       </div>
 
-      <div className="grid grid-cols-1 gap-5 border-t border-[#f0eff3] p-5 sm:p-6 md:grid-cols-2">
+      <div className="grid grid-cols-1 gap-3.5 border-t border-[#f0eff3] p-4 sm:p-5 md:grid-cols-2">
         <div>
-          <div className="mb-4 flex items-center justify-between">
+          <div className="mb-2.5 flex items-center justify-between">
             <div>
               <h3 className="text-xs font-semibold text-[#403d4d]">
                 Team tasks
               </h3>
-              <p className="mt-1 text-[10px] text-[#aaa7b2]">
+              <p className="mt-0.5 text-[10px] text-[#aaa7b2]">
                 Assigned responsibilities
               </p>
             </div>
 
-            <span className="rounded-full bg-[#f2efff] px-2.5 py-1 text-[10px] font-semibold text-[#7565c9]">
+            <span className="rounded-full bg-[#f2efff] px-2.5 py-0.5 text-[10px] font-semibold text-[#7565c9]">
               {board.length}
             </span>
           </div>
@@ -576,24 +604,24 @@ export const TeamCommitmentsPanel: React.FC<ExtrasProps> = ({
               message="No shared team tasks scanned yet."
             />
           ) : (
-            <div className="space-y-2.5">
+            <div className="space-y-2">
               {board.map((task, i) => (
                 <div
                   key={i}
                   style={{ animationDelay: `${i * 60}ms` }}
-                  className="rise rounded-xl border border-[#eeedf2] bg-white p-3.5 transition-all hover:border-[#dcd6ef] hover:bg-[#fdfcff]"
+                  className="rise rounded-xl border border-[#eeedf2] bg-white p-3 transition-all hover:border-[#dcd6ef] hover:bg-[#fdfcff]"
                 >
                   <div className="flex items-start gap-2">
-                    <div className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-[#f3f0ff] text-[#7565c9]">
-                      <FileCheck2 size={14} />
+                    <div className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-[#f3f0ff] text-[#7565c9]">
+                      <FileCheck2 size={13} />
                     </div>
 
                     <div className="min-w-0 flex-1">
-                      <h4 className="text-xs font-semibold leading-relaxed text-[#403d4d]">
+                      <h4 className="text-xs font-semibold leading-snug text-[#403d4d]">
                         {task.task}
                       </h4>
 
-                      <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-[10px] text-[#9693a0]">
+                      <div className="mt-1.5 flex flex-wrap gap-x-3 gap-y-1 text-[10px] text-[#9693a0]">
                         <span>Owner: {task.owner}</span>
                         <span>Due: {task.deadline || 'TBD'}</span>
                       </div>
@@ -601,7 +629,7 @@ export const TeamCommitmentsPanel: React.FC<ExtrasProps> = ({
                   </div>
 
                   {task.blocker && task.blocker !== 'None' && (
-                    <div className="mt-3 flex items-start gap-1.5 rounded-lg bg-rose-50 px-2.5 py-2 text-[10px] leading-relaxed text-rose-700">
+                    <div className="mt-2 flex items-start gap-1.5 rounded-lg bg-rose-50 px-2.5 py-1.5 text-[10px] leading-relaxed text-rose-700">
                       <AlertTriangle size={12} className="mt-0.5 shrink-0" />
                       {task.blocker}
                     </div>
@@ -613,17 +641,17 @@ export const TeamCommitmentsPanel: React.FC<ExtrasProps> = ({
         </div>
 
         <div>
-          <div className="mb-4 flex items-center justify-between">
+          <div className="mb-2.5 flex items-center justify-between">
             <div>
               <h3 className="text-xs font-semibold text-[#403d4d]">
                 Tracked promises
               </h3>
-              <p className="mt-1 text-[10px] text-[#aaa7b2]">
+              <p className="mt-0.5 text-[10px] text-[#aaa7b2]">
                 Commitments and follow-through
               </p>
             </div>
 
-            <span className="rounded-full bg-emerald-50 px-2.5 py-1 text-[10px] font-semibold text-emerald-700">
+            <span className="rounded-full bg-emerald-50 px-2.5 py-0.5 text-[10px] font-semibold text-emerald-700">
               {commitments.length}
             </span>
           </div>
@@ -634,38 +662,36 @@ export const TeamCommitmentsPanel: React.FC<ExtrasProps> = ({
               message="No explicit commitments scanned yet."
             />
           ) : (
-            <div className="space-y-2.5">
+            <div className="space-y-2">
               {commitments.map((commitment, i) => (
                 <div
                   key={i}
                   style={{ animationDelay: `${i * 60}ms` }}
-                  className="rise rounded-xl border border-[#eeedf2] bg-white p-3.5 transition-all hover:border-[#dcd6ef] hover:bg-[#fdfcff]"
+                  className="rise rounded-xl border border-[#eeedf2] bg-white p-3 transition-all hover:border-[#dcd6ef] hover:bg-[#fdfcff]"
                 >
                   <div className="flex items-start gap-2">
                     <div
-                      className={`mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg ${
+                      className={`mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-lg ${
                         commitment.status === 'Completed'
                           ? 'bg-emerald-50 text-emerald-600'
                           : 'bg-sky-50 text-sky-600'
                       }`}
                     >
-                      <CheckCircle2 size={14} />
+                      <CheckCircle2 size={13} />
                     </div>
 
                     <div className="min-w-0 flex-1">
-                      <h4 className="text-xs font-semibold leading-relaxed text-[#403d4d]">
+                      <h4 className="text-xs font-semibold leading-snug text-[#403d4d]">
                         {commitment.description}
                       </h4>
 
-                      <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-[10px] text-[#9693a0]">
+                      <div className="mt-1.5 flex flex-wrap gap-x-3 gap-y-1 text-[10px] text-[#9693a0]">
                         <span>By: {commitment.person_responsible}</span>
-                        <span>
-                          Due: {commitment.deadline || 'Unspecified'}
-                        </span>
+                        <span>Due: {commitment.deadline || 'Unspecified'}</span>
                       </div>
 
                       <span
-                        className={`mt-2 inline-flex rounded-md px-2 py-1 text-[9px] font-semibold ${
+                        className={`mt-1.5 inline-flex rounded-md px-2 py-0.5 text-[9px] font-semibold ${
                           commitment.status === 'Completed'
                             ? 'bg-emerald-50 text-emerald-700'
                             : 'bg-sky-50 text-sky-700'
@@ -698,18 +724,12 @@ export const PrivacyRedactorPanel: React.FC<{ online: boolean }> = ({
 
     if (/[\w.-]+@[\w.-]+\.\w+/.test(out)) {
       detected.push('Email');
-      out = out.replace(
-        /[\w.-]+@[\w.-]+\.\w+/g,
-        '[REDACTED_EMAIL]'
-      );
+      out = out.replace(/[\w.-]+@[\w.-]+\.\w+/g, '[REDACTED_EMAIL]');
     }
 
     if (/(\+?\d[\d\s-]{8,}\d)/.test(out)) {
       detected.push('Phone Number');
-      out = out.replace(
-        /(\+?\d[\d\s-]{8,}\d)/g,
-        '[REDACTED_PHONE]'
-      );
+      out = out.replace(/(\+?\d[\d\s-]{8,}\d)/g, '[REDACTED_PHONE]');
     }
 
     if (/\b\d{4,6}\b/.test(out)) {
@@ -758,7 +778,7 @@ export const PrivacyRedactorPanel: React.FC<{ online: boolean }> = ({
 
   return (
     <section className={panelClass}>
-      <div className="p-5 sm:p-6">
+      <div className="p-4 sm:p-5">
         <SectionHeading
           icon={ShieldCheck}
           eyebrow="Data protection"
@@ -766,9 +786,9 @@ export const PrivacyRedactorPanel: React.FC<{ online: boolean }> = ({
           description="Identify and mask sensitive information before sharing a message thread."
         />
 
-        <div className="mt-6 grid grid-cols-1 gap-5 lg:grid-cols-[1fr_0.85fr]">
+        <div className="mt-4 grid grid-cols-1 gap-3.5 lg:grid-cols-[1fr_0.85fr]">
           <div>
-            <div className="mb-2 flex items-center justify-between">
+            <div className="mb-1.5 flex items-center justify-between">
               <label
                 htmlFor="privacy-input"
                 className="text-xs font-semibold text-[#555261]"
@@ -783,17 +803,17 @@ export const PrivacyRedactorPanel: React.FC<{ online: boolean }> = ({
 
             <textarea
               id="privacy-input"
-              rows={6}
+              rows={5}
               value={input}
               onChange={(e) => {
                 setInput(e.target.value);
                 setResult(null);
               }}
               placeholder="Paste an email or chat snippet here to identify sensitive information..."
-              className="w-full resize-y rounded-xl border border-[#e8e6ed] bg-[#fcfbfd] p-4 text-sm leading-relaxed text-[#494654] outline-none transition-all placeholder:text-[#b3b0bb] focus:border-[#bdb2e9] focus:bg-white focus:ring-4 focus:ring-[#7565c9]/[0.07]"
+              className="w-full resize-y rounded-xl border border-[#e8e6ed] bg-[#fcfbfd] p-3 text-sm leading-relaxed text-[#494654] outline-none transition-all placeholder:text-[#b3b0bb] focus:border-[#bdb2e9] focus:bg-white focus:ring-4 focus:ring-[#7565c9]/[0.07]"
             />
 
-            <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
+            <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2">
               <button
                 onClick={handleRedact}
                 disabled={loading || !input.trim()}
@@ -815,14 +835,14 @@ export const PrivacyRedactorPanel: React.FC<{ online: boolean }> = ({
           </div>
 
           <div>
-            <div className="mb-2 flex items-center justify-between">
+            <div className="mb-1.5 flex items-center justify-between">
               <span className="text-xs font-semibold text-[#555261]">
                 Redaction results
               </span>
 
               {result && (
                 <span
-                  className={`rounded-full border px-2.5 py-1 text-[9px] font-bold uppercase tracking-wide ${
+                  className={`rounded-full border px-2.5 py-0.5 text-[9px] font-bold uppercase tracking-wide ${
                     riskStyles[riskLevel] || riskStyles.low
                   }`}
                 >
@@ -832,32 +852,32 @@ export const PrivacyRedactorPanel: React.FC<{ online: boolean }> = ({
             </div>
 
             {!result ? (
-              <div className="flex min-h-[190px] flex-col items-center justify-center rounded-xl border border-dashed border-[#e5e2ec] bg-[#fcfbfd] px-5 text-center">
-                <div className="mb-3 flex h-11 w-11 items-center justify-center rounded-full bg-[#f1effb] text-[#8878cf]">
-                  <ShieldCheck size={21} strokeWidth={1.7} />
+              <div className="flex min-h-[156px] flex-col items-center justify-center rounded-xl border border-dashed border-[#e5e2ec] bg-[#fcfbfd] px-4 py-4 text-center">
+                <div className="mb-2 flex h-10 w-10 items-center justify-center rounded-full bg-[#f1effb] text-[#8878cf]">
+                  <ShieldCheck size={19} strokeWidth={1.7} />
                 </div>
                 <h3 className="text-xs font-semibold text-[#555261]">
                   Ready to protect your data
                 </h3>
-                <p className="mt-1.5 max-w-[220px] text-[11px] leading-relaxed text-[#a09daa]">
+                <p className="mt-1 max-w-[220px] text-[11px] leading-relaxed text-[#a09daa]">
                   Your redacted message and detected sensitive information will appear here.
                 </p>
               </div>
             ) : (
-              <div className="rise min-h-[190px] rounded-xl border border-[#e9e7ef] bg-[#fcfbfd] p-4">
-                <div className="mb-3 flex items-center gap-2">
-                  <CheckCircle2 size={15} className="text-emerald-600" />
+              <div className="rise min-h-[156px] rounded-xl border border-[#e9e7ef] bg-[#fcfbfd] p-3">
+                <div className="mb-2 flex items-center gap-2">
+                  <CheckCircle2 size={14} className="text-emerald-600" />
                   <span className="text-xs font-semibold text-[#454250]">
                     Analysis complete
                   </span>
                 </div>
 
-                <div className="mb-3 flex flex-wrap gap-1.5">
+                <div className="mb-2.5 flex flex-wrap gap-1.5">
                   {result.detected_sensitive_items.length > 0 ? (
                     result.detected_sensitive_items.map((item, i) => (
                       <span
                         key={i}
-                        className="rounded-md border border-[#e7e3f2] bg-white px-2 py-1 text-[10px] font-medium text-[#7565c9]"
+                        className="rounded-md border border-[#e7e3f2] bg-white px-2 py-0.5 text-[10px] font-medium text-[#7565c9]"
                       >
                         {item}
                       </span>
@@ -869,8 +889,8 @@ export const PrivacyRedactorPanel: React.FC<{ online: boolean }> = ({
                   )}
                 </div>
 
-                <div className="rounded-lg border border-[#eceaf0] bg-white p-3">
-                  <div className="mb-2 text-[9px] font-bold uppercase tracking-[1.2px] text-[#a09daa]">
+                <div className="rounded-lg border border-[#eceaf0] bg-white p-2.5">
+                  <div className="mb-1.5 text-[9px] font-bold uppercase tracking-[1.2px] text-[#a09daa]">
                     Sanitized output
                   </div>
 
@@ -883,7 +903,7 @@ export const PrivacyRedactorPanel: React.FC<{ online: boolean }> = ({
           </div>
         </div>
 
-        <div className="mt-5 flex items-start gap-2 border-t border-[#f0eff3] pt-4 text-[10px] leading-relaxed text-[#aaa7b2]">
+        <div className="mt-3.5 flex items-start gap-2 border-t border-[#f0eff3] pt-3 text-[10px] leading-relaxed text-[#aaa7b2]">
           <LockKeyhole size={12} className="mt-0.5 shrink-0" />
           <p>
             Sensitive data detection helps reduce accidental exposure of

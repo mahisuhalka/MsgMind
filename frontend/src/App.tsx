@@ -15,6 +15,11 @@ import { AuroraBackground, TabSwap, Toast } from '@/components/Motion';
 import { ActionPanel } from '@/components/ActionPanel';
 import { ImportJsonModal } from '@/components/ImportJsonModal';
 import { ThreadIntelligenceModal } from '@/components/ThreadIntelligenceModal';
+import {
+  WhatsAppDrawer,
+  type ExtractedItem,
+  type WhatsAppChat,
+} from '@/components/WhatsAppDrawer';
 
 import {
   DailyBriefingBanner,
@@ -70,12 +75,60 @@ const tabs: {
   },
 ];
 
+const SAMPLE_WHATSAPP_CHATS: WhatsAppChat[] = [
+  {
+    id: 'grp-capstone-team',
+    name: 'Capstone Team Chat',
+    isGroup: true,
+    unread: 3,
+    messages: [
+      { id: 'w1', sender: 'Arjun', timestamp: '10:02 AM', text: 'Morning everyone' },
+      { id: 'w2', sender: 'Neha', timestamp: '10:04 AM', text: 'lol that meme is wild 😂' },
+      {
+        id: 'w3',
+        sender: 'Arjun',
+        timestamp: '10:11 AM',
+        text: 'Reminder: slide deck draft is due tomorrow by 5 PM before faculty review',
+      },
+      {
+        id: 'w4',
+        sender: 'Kabir',
+        timestamp: '10:15 AM',
+        text: "I'll take the architecture diagram and upload it tonight",
+      },
+      { id: 'w5', sender: 'Neha', timestamp: '10:18 AM', text: 'same' },
+      {
+        id: 'w6',
+        sender: 'Arjun',
+        timestamp: '10:40 AM',
+        text: "Decided we're going with the 3-minute live demo format instead of a pre-recorded video",
+      },
+    ],
+  },
+  {
+    id: 'grp-project-sync',
+    name: 'Project & Deadlines',
+    isGroup: true,
+    messages: [
+      { id: 'p1', sender: 'Rohan', timestamp: '2:10 PM', text: 'anyone on campus today?' },
+      {
+        id: 'p2',
+        sender: 'Rohan',
+        timestamp: '2:14 PM',
+        text: 'Final report needs to be submitted by Friday 3 PM',
+      },
+    ],
+  },
+];
+
 export default function App() {
   const [messages, setMessages] = useState<Message[]>(initialMessages);
   const [cards, setCards] = useState<ActionCard[]>(initialCards);
 
   const [viewingThread, setViewingThread] = useState<string | null>(null);
   const [importOpen, setImportOpen] = useState(false);
+  const [waOpen, setWaOpen] = useState(false);
+  const [waChats, setWaChats] = useState<WhatsAppChat[]>(SAMPLE_WHATSAPP_CHATS);
   const [toast, setToast] = useState<string | null>(null);
 
   const [activeTab, setActiveTab] = useState<Tab>('workspace');
@@ -169,6 +222,86 @@ export default function App() {
           : c
       )
     );
+  }
+
+  async function handleAddActionToMsgMind(
+    item: ExtractedItem,
+    chatName: string
+  ) {
+    const threadId = `wa-${chatName.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`;
+    const priority: Priority = item.type === 'deadline' ? 'urgent' : 'important';
+
+    try {
+      const res = await fetch('http://localhost:8000/api/whatsapp/to-action', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          thread_id: threadId,
+          title: item.title,
+          owner: item.owner,
+          deadline: item.due,
+          priority: item.type === 'deadline' ? 'Urgent' : 'Important',
+          quote: item.quote,
+          source_message_id: item.sourceMessageId,
+        }),
+      });
+
+      if (res.ok) {
+        await refreshState();
+        showToast(`Added "${item.title}" from ${chatName} to actions.`);
+        return;
+      }
+    } catch {
+      // Fall back to local action card if backend endpoint isn't reachable.
+    }
+
+    setCards((prev) => {
+      const existingIdx = prev.findIndex(
+        (c) => c.threadId === threadId && c.status !== 'completed'
+      );
+
+      if (existingIdx !== -1) {
+        return prev.map((c, idx) =>
+          idx === existingIdx
+            ? {
+                ...c,
+                deadline: item.due || c.deadline,
+                history: [
+                  ...c.history,
+                  {
+                    timestamp: Date.now(),
+                    entry: `Updated from WhatsApp (${chatName}): ${item.title}`,
+                  },
+                ],
+              }
+            : c
+        );
+      }
+
+      const newCard: ActionCard = {
+        id: `a-wa-${Date.now()}`,
+        threadId,
+        title: item.title,
+        priority,
+        deadline: item.due || 'No deadline set',
+        status: 'pending',
+        evidence: {
+          quote: item.quote,
+          source: item.owner ? `${item.owner} (${chatName})` : chatName,
+          timestamp: Date.now(),
+        },
+        history: [
+          {
+            timestamp: Date.now(),
+            entry: `Created from WhatsApp group "${chatName}"`,
+          },
+        ],
+      };
+
+      return [newCard, ...prev];
+    });
+
+    showToast(`Added "${item.title}" to Action Center.`);
   }
 
   function simulateDeadlineShift() {
@@ -444,6 +577,7 @@ export default function App() {
           addMessage(msg);
           showToast(`WhatsApp message added (${msg.priority}).`);
         }}
+        onOpenWhatsApp={() => setWaOpen(true)}
         onSimulate={(kind) =>
           kind === 'deadline'
             ? simulateDeadlineShift()
@@ -457,9 +591,7 @@ export default function App() {
       />
 
       <main className="relative z-10 mx-auto max-w-[1440px] px-5 pb-20 sm:px-8 lg:px-10">
-
         {/* PAGE INTRODUCTION */}
-
         <section className="relative mb-7 mt-9 flex flex-col justify-between gap-5 md:flex-row md:items-end">
           <div className="rise">
             <div className="mb-3 flex items-center gap-2">
@@ -510,7 +642,6 @@ export default function App() {
         </section>
 
         {/* WORKSPACE NAVIGATION */}
-
         <nav className="mb-7 flex gap-1.5 overflow-x-auto rounded-2xl border border-[#ebe9f0] bg-white/80 p-1.5 shadow-[0_3px_14px_rgba(35,31,58,0.035)] backdrop-blur-xl">
           {tabs.map((tab) => {
             const Icon = tab.icon;
@@ -557,13 +688,10 @@ export default function App() {
         </nav>
 
         {/* MAIN CONTENT */}
-
         <TabSwap id={activeTab}>
           {activeTab === 'workspace' && (
             <div className="space-y-6">
-
               {/* DAILY BRIEFING */}
-
               <section className="rise">
                 <DailyBriefingBanner
                   online={online}
@@ -573,7 +701,6 @@ export default function App() {
               </section>
 
               {/* ANALYTICS */}
-
               <section>
                 <div className="mb-3 flex items-center justify-between px-1">
                   <div>
@@ -596,7 +723,6 @@ export default function App() {
               </section>
 
               {/* INBOX AND ACTIONS */}
-
               <section>
                 <div className="mb-3 flex items-center justify-between px-1">
                   <div>
@@ -646,7 +772,6 @@ export default function App() {
         </TabSwap>
 
         {/* FOOTER */}
-
         <footer className="mt-16 border-t border-[#e9e7ef] pt-5">
           <div className="flex flex-col items-center justify-between gap-2 text-center sm:flex-row sm:text-left">
             <div className="flex items-center gap-2">
@@ -658,9 +783,7 @@ export default function App() {
                 MsgMind
               </span>
 
-              <span className="text-[10px] text-[#c0bdc8]">
-                ·
-              </span>
+              <span className="text-[10px] text-[#c0bdc8]">·</span>
 
               <span className="text-[10px] text-[#aaa7b2]">
                 Intelligent communication workspace
@@ -674,7 +797,14 @@ export default function App() {
         </footer>
       </main>
 
-      {/* MODALS */}
+      {/* MODALS & DRAWERS */}
+      <WhatsAppDrawer
+        isOpen={waOpen}
+        onClose={() => setWaOpen(false)}
+        chats={waChats}
+        onImportChat={(newChat) => setWaChats((prev) => [newChat, ...prev])}
+        onAddActionToMsgMind={handleAddActionToMsgMind}
+      />
 
       <ThreadIntelligenceModal
         threadId={viewingThread}

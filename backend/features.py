@@ -342,20 +342,39 @@ def build_team_board(messages_blob: str) -> TeamBoardResponse:
     return res or TeamBoardResponse(items=[])
 
 
-def redact_sensitive_text(text: str) -> RedactionResponse:
-    res = _run_structured(PROMPT_PRIVACY_REDACTOR.format(TEXT=text), RedactionResponse)
-    if res:
-        return res
-    found: List[str] = []
+import re
+
+def redact_sensitive_text(text: str) -> dict:
+    detected = []
     redacted = text
+
+    # 1. Emails
     if re.search(r"[\w.-]+@[\w.-]+\.\w+", redacted):
-        found.append("Email address")
+        detected.append("Email address")
         redacted = re.sub(r"[\w.-]+@[\w.-]+\.\w+", "[REDACTED_EMAIL]", redacted)
-    if re.search(r"\b(?:\+91[-\s]?)?[6-9]\d{9}\b", redacted):
-        found.append("Phone number")
-        redacted = re.sub(r"\b(?:\+91[-\s]?)?[6-9]\d{9}\b", "[REDACTED_PHONE]", redacted)
-    return RedactionResponse(
-        redacted_text=redacted,
-        detected_sensitive_items=found,
-        risk_level="high" if found else "low",
-    )
+
+    # 2. International & local phone numbers (e.g. +91 98765 43210, 9876543210, 555-123-4567)
+    phone_pattern = r"(?:\+?\d{1,3}[\s.-]?)?(?:\(?\d{3,5}\)?[\s.-]?)\d{3,5}[\s.-]?\d{4}\b"
+    if re.search(phone_pattern, redacted):
+        detected.append("Phone number")
+        redacted = re.sub(phone_pattern, "[REDACTED_PHONE]", redacted)
+
+    # 3. API keys / Bearer tokens
+    token_pattern = r"\b(?:sk-[A-Za-z0-9_-]{16,}|AIza[0-9A-Za-z_-]{20,}|ghp_[A-Za-z0-9]{20,})\b"
+    if re.search(token_pattern, redacted):
+        detected.append("API key / token")
+        redacted = re.sub(token_pattern, "[REDACTED_TOKEN]", redacted)
+
+    # 4. OTPs / PINs / 4-6 digit codes (especially near OTP/PIN/code or standalone 4-6 digits)
+    otp_pattern = r"\b\d{4,6}\b"
+    if re.search(otp_pattern, redacted):
+        detected.append("OTP / PIN")
+        redacted = re.sub(otp_pattern, "[REDACTED_CODE]", redacted)
+
+    risk_level = "high" if len(detected) >= 2 else ("medium" if len(detected) == 1 else "low")
+
+    return {
+        "redacted_text": redacted,
+        "detected_sensitive_items": detected,
+        "risk_level": risk_level,
+    }

@@ -2,6 +2,7 @@ import base64
 import json
 import os
 from fastapi import FastAPI
+from uuid import uuid4
 import re
 import html
 from datetime import datetime, timezone
@@ -490,6 +491,58 @@ class ActionCorrectionRequest(BaseModel):
 class RedactRequest(BaseModel):
     text: str
 
+class WhatsAppActionIn(BaseModel):
+    thread_id: str
+    title: str
+    owner: Optional[str] = None
+    deadline: Optional[str] = None
+    priority: str = "Important"
+    quote: Optional[str] = None
+    source_message_id: Optional[str] = None
+
+
+@app.post("/api/whatsapp/to-action")
+def whatsapp_item_to_action(req: WhatsAppActionIn):
+    now_label = datetime.now(timezone.utc).strftime("%H:%M UTC")
+    existing = ACTIONS_BY_THREAD.get(req.thread_id)
+
+    if existing:
+        if req.source_message_id and req.source_message_id not in existing.source_message_ids:
+            existing.source_message_ids.append(req.source_message_id)
+
+        if req.deadline and req.deadline != existing.deadline:
+            old_deadline = existing.deadline
+            existing.deadline = req.deadline
+            existing.history.append(
+                f"[{now_label}] Updated deadline from '{old_deadline}' to '{req.deadline}' via WhatsApp ({req.source_message_id or 'thread'})"
+            )
+        else:
+            existing.history.append(
+                f"[{now_label}] Appended WhatsApp signal from {req.owner or 'member'}: {req.title}"
+            )
+        return existing
+
+    normalized_priority = (req.priority or "important").strip().lower()
+    if normalized_priority not in {"urgent", "important", "general"}:
+        normalized_priority = "important"
+
+    source_ids = [req.source_message_id] if req.source_message_id else []
+
+    new_action = ActionCard(
+        id=f"act-{uuid4().hex[:8]}",
+        thread_id=req.thread_id,
+        title=req.title,
+        deadline=req.deadline,
+        status="pending",
+        priority=normalized_priority,
+        evidence_quote=req.quote or req.title,
+        source_message_ids=source_ids,
+        history=[
+            f"[{now_label}] Created from WhatsApp ({req.source_message_id or req.thread_id}) — quote: \"{req.quote or req.title}\""
+        ],
+    )
+    ACTIONS_BY_THREAD[req.thread_id] = new_action
+    return new_action
 
 def _thread_transcript(thread_id: str) -> str:
     thread_msgs = [m for m in MESSAGES if m.thread_id == thread_id]
@@ -595,3 +648,82 @@ def edit_action(action_id: str, req: ActionCorrectionRequest):
             action.history.append(f"[{now_label}] User correction: {req.correction_note}")
             return action
     raise HTTPException(status_code=404, detail="Action not found")
+
+from fastapi import APIRouter
+from pydantic import BaseModel
+from typing import List, Optional
+import re
+
+router = APIRouter(prefix="/api/whatsapp", tags=["whatsapp"])
+
+class ChatMessageIn(BaseModel):
+    id: str
+    sender: str
+    timestamp: str
+    text: str
+    isMe: Optional[bool] = False
+
+class ExtractRequest(BaseModel):
+    chat_id: str
+    chat_name: str
+    messages: List[ChatMessageIn]
+
+CASUAL_PATTERNS = re.compile(
+    r"^(lol|haha|ok+|okay+|k+|cool|nice|same|ty|thanks|thx|brb|gm|gn|😂|😭|👍|🙏)+[.!]*$",
+    re.IGNORECASE,
+)
+
+DEADLINE_KEYWORDS = re.compile(
+    r"\b(by \d|before \d|due|deadline|today|tonight|tomorrow|eod|end of day|monday|tuesday|wednesday|thursday|friday|saturday|sunday|\d{1,2}\s?(am|pm))\b",
+    re.IGNORECASE,
+)
+
+COMMITMENT_KEYWORDS = re.compile(
+    r"\b(i'?ll|i will|let me|i can|i am taking|handling|submitting|sending|uploading|reviewing|please share|please send|need to)\b",
+    re.IGNORECASE,
+)
+
+DECISION_KEYWORDS = re.compile(
+    r"\b(decided|finalized|confirmed|let'?s go with|agreed|changed to|moved to|we'?re doing)\b",
+    re.IGNORECASE,
+)
+
+
+@router.post("/extract-key-items")
+
+async def extract_key_items(payload: ExtractRequest):
+    items = []
+    for idx, msg in enumerate(payload.messages):
+        text = msg.text.strip()
+        if len(text) < 4 or CASUAL_PATTERNS.match(text):
+            continue
+
+        item_type = None
+        if DEADLINE_KEYWORDS.search(text):
+            item_type = "deadline"
+        elif COMMITMENT_KEYWORDS.search(text):
+            item_type = "commitment"
+        elif DECISION_KEYWORDS.search(text):
+            item_type = "decision"
+
+        if not item_type:
+            continue
+
+        due_match = re.search(
+            r"\b((?:by |before )?(?:today|tonight|tomorrow|eod|\d{1,2}(?::\d{2})?\s?(?:am|pm)|(?:mon|tues|wednes|thurs|fri|satur|sun)day))\b",
+            text,
+            re.IGNORECASE,
+        )
+
+        items.append({
+            "id": f"ext-{msg.id}-{idx}",
+            "type": item_type,
+            "title": text[:90] + ("..." if len(text) > 90 else ""),
+            "owner": msg.sender,
+            "due": due_match.group(1).strip() if due_match else None,
+            "sourceMessageId": msg.id,
+            "quote": text,
+        })
+
+    return {"chat_id": payload.chat_id, "items": items}
+app.include_router(router)
