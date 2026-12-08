@@ -1,65 +1,149 @@
-import type { Priority, StatCount } from '@/types';
-
-export type Filter = 'all' | Priority;
+import {
+  AlertTriangle,
+  CheckCircle2,
+  CircleDot,
+  Inbox as InboxIcon,
+  Eye,
+  ArrowUpRight,
+} from 'lucide-react';
+import type { StatCount } from '@/types';
 
 interface Props {
   stats: StatCount[];
   loading?: boolean;
-  activeKey: Filter;
-  onSelect: (key: Filter) => void;
+  activeKey?: StatCount['key'] | null;
+  onSelect?: (key: StatCount['key']) => void;
 }
 
-const rows: { key: Priority; label: string; hint: string; bar: string }[] = [
-  { key: 'urgent', label: 'Urgent', hint: 'Time-sensitive', bar: 'bg-urgent' },
-  { key: 'important', label: 'Important', hint: 'Needs action', bar: 'bg-amber-400' },
-  { key: 'general', label: 'General', hint: 'Safe to skim', bar: 'bg-slate-300' },
-];
+const config: Record<
+  StatCount['key'],
+  {
+    icon: typeof AlertTriangle;
+    accent: string;
+    iconBg: string;
+    indicator: string;
+  }
+> = {
+  urgent: {
+    icon: AlertTriangle,
+    accent: 'text-rose-600',
+    iconBg: 'bg-rose-50',
+    indicator: 'bg-rose-500',
+  },
+  important: {
+    icon: CircleDot,
+    accent: 'text-amber-600',
+    iconBg: 'bg-amber-50',
+    indicator: 'bg-amber-500',
+  },
+  general: {
+    icon: InboxIcon,
+    accent: 'text-slate-600',
+    iconBg: 'bg-slate-100',
+    indicator: 'bg-slate-400',
+  },
+  pending: {
+    icon: CheckCircle2,
+    accent: 'text-sky-600',
+    iconBg: 'bg-sky-50',
+    indicator: 'bg-sky-500',
+  },
+  review: {
+    icon: Eye,
+    accent: 'text-violet-600',
+    iconBg: 'bg-violet-50',
+    indicator: 'bg-violet-500',
+  },
+};
 
-/** Signal vs noise: how much of the inbox actually needs the user. Rows filter the inbox. */
 export function StatsRow({ stats, loading, activeKey, onSelect }: Props) {
-  const value = (k: StatCount['key']) => stats.find((s) => s.key === k)?.value ?? 0;
-  const total = rows.reduce((n, r) => n + value(r.key), 0);
-  const signal = value('urgent') + value('important');
+  const clickable = Boolean(onSelect);
 
   return (
-    <section className={`surface p-6 transition-opacity ${loading ? 'opacity-50' : ''}`} aria-label="Inbox breakdown">
-      <h2 className="text-lg font-bold leading-snug">
-        {signal} of {total} messages need your attention
-      </h2>
+    <div
+      className={`mt-6 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 transition-opacity duration-300 ${
+        loading ? 'opacity-50 pointer-events-none' : ''
+      }`}
+    >
+      {stats.map((stat) => {
+        const item = config[stat.key];
+        const Icon = item.icon;
+        const isActive = activeKey === stat.key;
 
-      <div className="mt-4 flex h-3 gap-0.5 overflow-hidden rounded-full bg-slate-100" aria-hidden>
-        {rows.map((r) => (
-          <div key={r.key} className={`${r.bar} transition-all duration-500`} style={{ width: `${total ? (value(r.key) / total) * 100 : 0}%` }} />
-        ))}
-      </div>
-
-      <div className="mt-3 space-y-0.5">
-        {rows.map((r) => (
+        return (
           <button
-            key={r.key}
-            onClick={() => onSelect(activeKey === r.key ? 'all' : r.key)}
-            aria-pressed={activeKey === r.key}
-            className={`flex w-full items-center gap-3 rounded-lg px-2.5 py-2 text-left transition-colors ${activeKey === r.key ? 'bg-brand-tint' : 'hover:bg-canvas'}`}
+            key={stat.key}
+            type="button"
+            onClick={() => onSelect?.(stat.key)}
+            disabled={!clickable}
+            aria-pressed={clickable ? isActive : undefined}
+            className={`
+              group relative overflow-hidden text-left
+              rounded-2xl border p-4
+              transition-all duration-200 ease-out
+              ${
+                isActive
+                  ? 'border-[#b9adef] bg-[#faf9ff] shadow-[0_0_0_3px_rgba(117,101,201,0.09)]'
+                  : 'border-[#eae9ef] bg-white hover:border-[#d8d3ed] hover:shadow-[0_8px_24px_rgba(35,29,70,0.06)]'
+              }
+              ${
+                clickable
+                  ? 'cursor-pointer hover:-translate-y-0.5'
+                  : 'cursor-default'
+              }
+            `}
           >
-            <span className={`h-2.5 w-2.5 rounded-full ${r.bar}`} />
-            <span className="text-sm font-semibold">{r.label}</span>
-            <span className="hidden text-xs text-ink-muted sm:inline">{r.hint}</span>
-            <span className="ml-auto font-display text-xl font-bold tabular-nums">{value(r.key)}</span>
-          </button>
-        ))}
-      </div>
+            {/* Subtle active indicator */}
+            {isActive && (
+              <span className="absolute left-0 top-4 bottom-4 w-[3px] rounded-r-full bg-[#7565c9]" />
+            )}
 
-      <dl className="mt-3 grid grid-cols-2 gap-3 border-t border-line pt-4">
-        {[
-          { label: 'Pending actions', v: value('pending') },
-          { label: 'Needs review', v: value('review') },
-        ].map((x) => (
-          <div key={x.label} className="flex items-baseline gap-2 px-2.5">
-            <dd className="font-display text-2xl font-bold tabular-nums">{x.v}</dd>
-            <dt className="text-xs text-ink-muted">{x.label}</dt>
-          </div>
-        ))}
-      </dl>
-    </section>
+            <div className="flex items-start justify-between gap-2">
+              <div
+                className={`flex h-10 w-10 items-center justify-center rounded-xl ${item.iconBg} ${item.accent} transition-transform duration-200 group-hover:scale-105`}
+              >
+                <Icon className="h-[18px] w-[18px]" strokeWidth={1.9} />
+              </div>
+
+              {clickable && (
+                <ArrowUpRight
+                  className={`h-4 w-4 transition-all duration-200 ${
+                    isActive
+                      ? 'text-[#7565c9] opacity-100'
+                      : 'text-slate-300 opacity-0 -translate-x-1 translate-y-1 group-hover:opacity-100 group-hover:translate-x-0 group-hover:translate-y-0'
+                  }`}
+                />
+              )}
+            </div>
+
+            <div className="mt-5 flex items-end justify-between gap-2">
+              <div className="min-w-0">
+                <div className="text-[27px] leading-none font-semibold tracking-tight text-[#252431] tabular-nums">
+                  {stat.value}
+                </div>
+
+                <div className="mt-2 truncate text-[12px] font-medium tracking-wide text-[#898794]">
+                  {stat.label}
+                </div>
+              </div>
+
+              {stat.value > 0 && (
+                <span
+                  className={`mb-1 h-1.5 w-1.5 shrink-0 rounded-full ${item.indicator}`}
+                />
+              )}
+            </div>
+
+            <div
+              className={`absolute bottom-0 left-0 h-[2px] w-full origin-left transition-transform duration-300 ${
+                isActive
+                  ? 'scale-x-100 bg-[#7565c9]'
+                  : 'scale-x-0 bg-[#d8d0f5] group-hover:scale-x-100'
+              }`}
+            />
+          </button>
+        );
+      })}
+    </div>
   );
 }
