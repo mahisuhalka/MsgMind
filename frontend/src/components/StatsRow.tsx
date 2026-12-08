@@ -1,4 +1,11 @@
-import { AlertTriangle, CheckCircle2, CircleDot, Inbox as InboxIcon, Eye } from 'lucide-react';
+import {
+  AlertTriangle,
+  CheckCircle2,
+  CircleDot,
+  Inbox as InboxIcon,
+  Eye,
+  ArrowUpRight,
+} from 'lucide-react';
 import type { StatCount } from '@/types';
 
 interface Props {
@@ -12,95 +19,128 @@ const config: Record<
   StatCount['key'],
   {
     icon: typeof AlertTriangle;
-    text: string;
-    bg: string;
-    topBorder: string;
-    ring: string;
-    pulse?: string;
+    accent: string;
+    iconBg: string;
+    indicator: string;
   }
 > = {
   urgent: {
     icon: AlertTriangle,
-    text: 'text-red-600',
-    bg: 'bg-red-50',
-    topBorder: 'border-t-red-500',
-    ring: 'ring-2 ring-red-500/20 border-red-300',
-    pulse: 'bg-red-500',
+    accent: 'text-rose-600',
+    iconBg: 'bg-rose-50',
+    indicator: 'bg-rose-500',
   },
   important: {
     icon: CircleDot,
-    text: 'text-amber-600',
-    bg: 'bg-amber-50',
-    topBorder: 'border-t-amber-400',
-    ring: 'ring-2 ring-amber-500/20 border-amber-300',
+    accent: 'text-amber-600',
+    iconBg: 'bg-amber-50',
+    indicator: 'bg-amber-500',
   },
   general: {
     icon: InboxIcon,
-    text: 'text-slate-600',
-    bg: 'bg-slate-100',
-    topBorder: 'border-t-slate-400',
-    ring: 'ring-2 ring-slate-400/20 border-slate-300',
+    accent: 'text-slate-600',
+    iconBg: 'bg-slate-100',
+    indicator: 'bg-slate-400',
   },
   pending: {
     icon: CheckCircle2,
-    text: 'text-sky-600',
-    bg: 'bg-sky-50',
-    topBorder: 'border-t-sky-500',
-    ring: 'ring-2 ring-sky-500/20 border-sky-300',
+    accent: 'text-sky-600',
+    iconBg: 'bg-sky-50',
+    indicator: 'bg-sky-500',
   },
   review: {
     icon: Eye,
-    text: 'text-violet-600',
-    bg: 'bg-violet-50',
-    topBorder: 'border-t-violet-500',
-    ring: 'ring-2 ring-violet-500/20 border-violet-300',
-    pulse: 'bg-violet-500',
+    accent: 'text-violet-600',
+    iconBg: 'bg-violet-50',
+    indicator: 'bg-violet-500',
   },
 };
 
 export function StatsRow({ stats, loading, activeKey, onSelect }: Props) {
+  const clickable = Boolean(onSelect);
+
   return (
     <div
-      className={`mt-6 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3.5 transition-opacity ${
-        loading ? 'opacity-50' : ''
+      className={`mt-6 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 transition-opacity duration-300 ${
+        loading ? 'opacity-50 pointer-events-none' : ''
       }`}
     >
-      {stats.map((s) => {
-        const c = config[s.key];
-        const Icon = c.icon;
-        const isActive = activeKey === s.key;
-        const clickable = Boolean(onSelect);
+      {stats.map((stat) => {
+        const item = config[stat.key];
+        const Icon = item.icon;
+        const isActive = activeKey === stat.key;
 
         return (
           <button
-            key={s.key}
+            key={stat.key}
             type="button"
-            onClick={() => onSelect?.(s.key)}
+            onClick={() => onSelect?.(stat.key)}
             disabled={!clickable}
-            className={`group text-left rounded-xl border border-t-2 ${c.topBorder} bg-white px-4 py-3.5 flex items-center gap-3.5 shadow-sm transition-all duration-150 ${
-              clickable ? 'cursor-pointer hover:-translate-y-0.5 hover:shadow-md' : 'cursor-default'
-            } ${isActive ? c.ring : 'border-slate-200 hover:border-slate-300'}`}
+            aria-pressed={clickable ? isActive : undefined}
+            className={`
+              group relative overflow-hidden text-left
+              rounded-2xl border p-4
+              transition-all duration-200 ease-out
+              ${
+                isActive
+                  ? 'border-[#b9adef] bg-[#faf9ff] shadow-[0_0_0_3px_rgba(117,101,201,0.09)]'
+                  : 'border-[#eae9ef] bg-white hover:border-[#d8d3ed] hover:shadow-[0_8px_24px_rgba(35,29,70,0.06)]'
+              }
+              ${
+                clickable
+                  ? 'cursor-pointer hover:-translate-y-0.5'
+                  : 'cursor-default'
+              }
+            `}
           >
-            <div
-              className={`relative w-10 h-10 rounded-xl ${c.bg} ${c.text} flex items-center justify-center shrink-0 transition-transform duration-150 group-hover:scale-105`}
-            >
-              <Icon className="w-[18px] h-[18px]" />
-              {c.pulse && s.value > 0 && (
-                <span className="absolute -top-0.5 -right-0.5 flex h-2.5 w-2.5">
-                  <span
-                    className={`animate-ping absolute inline-flex h-full w-full rounded-full ${c.pulse} opacity-60`}
-                  />
-                  <span className={`relative inline-flex rounded-full h-2.5 w-2.5 ${c.pulse}`} />
-                </span>
+            {/* Subtle active indicator */}
+            {isActive && (
+              <span className="absolute left-0 top-4 bottom-4 w-[3px] rounded-r-full bg-[#7565c9]" />
+            )}
+
+            <div className="flex items-start justify-between gap-2">
+              <div
+                className={`flex h-10 w-10 items-center justify-center rounded-xl ${item.iconBg} ${item.accent} transition-transform duration-200 group-hover:scale-105`}
+              >
+                <Icon className="h-[18px] w-[18px]" strokeWidth={1.9} />
+              </div>
+
+              {clickable && (
+                <ArrowUpRight
+                  className={`h-4 w-4 transition-all duration-200 ${
+                    isActive
+                      ? 'text-[#7565c9] opacity-100'
+                      : 'text-slate-300 opacity-0 -translate-x-1 translate-y-1 group-hover:opacity-100 group-hover:translate-x-0 group-hover:translate-y-0'
+                  }`}
+                />
               )}
             </div>
 
-            <div className="min-w-0 flex-1">
-              <div className="text-2xl font-bold tracking-tight text-slate-900 tabular-nums leading-none">
-                {s.value}
+            <div className="mt-5 flex items-end justify-between gap-2">
+              <div className="min-w-0">
+                <div className="text-[27px] leading-none font-semibold tracking-tight text-[#252431] tabular-nums">
+                  {stat.value}
+                </div>
+
+                <div className="mt-2 truncate text-[12px] font-medium tracking-wide text-[#898794]">
+                  {stat.label}
+                </div>
               </div>
-              <div className="text-xs font-medium text-slate-500 mt-1.5 truncate">{s.label}</div>
+
+              {stat.value > 0 && (
+                <span
+                  className={`mb-1 h-1.5 w-1.5 shrink-0 rounded-full ${item.indicator}`}
+                />
+              )}
             </div>
+
+            <div
+              className={`absolute bottom-0 left-0 h-[2px] w-full origin-left transition-transform duration-300 ${
+                isActive
+                  ? 'scale-x-100 bg-[#7565c9]'
+                  : 'scale-x-0 bg-[#d8d0f5] group-hover:scale-x-100'
+              }`}
+            />
           </button>
         );
       })}
